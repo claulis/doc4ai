@@ -1,0 +1,20 @@
+# Builds the production image and runs the tests inside it, so a broken
+# Dockerfile or dependency fails here instead of on the Render deploy.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t doc4ai .
+      - run: docker run --rm -e DJANGO_SECRET_KEY=ci-only-not-a-secret doc4ai python manage.py test

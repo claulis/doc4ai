@@ -1,12 +1,12 @@
 # Dependencies for the desktop build (Windows/Linux/macOS single-file exe).
 #
-# markitdown[all] (used by the web deployment) drags in Azure cloud SDKs,
-# speech-to-text (speechrecognition/pydub, ~30MB alone) and YouTube
-# transcription — none of which apply to an offline desktop tool. Trimmed
-# to just the document formats this app actually supports.
+# markitdown[all] drags in Azure cloud SDKs, YouTube transcription and
+# speech-to-text (speechrecognition/pydub, ~30MB alone, which uploads audio
+# to Google). Trimmed to just the document formats this app supports, same
+# as the web deployment.
 Django>=5.0,<6.0
 whitenoise>=6.6
-markitdown[pdf,docx,pptx,xls,xlsx,outlook]>=0.1.0
+markitdown[pdf,docx,pptx,xls,xlsx,outlook]>=0.1.7
 django-ratelimit>=4.0
 Pillow>=10.0
 

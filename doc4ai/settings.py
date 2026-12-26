@@ -91,12 +91,22 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+if DESKTOP_MODE:
+    # The desktop build is installed per-user under Programs\doc4ai, which
+    # is the app's code folder — temp uploads belong in the user's data
+    # folder instead, the conventional (and always writable) place for them.
+    MEDIA_ROOT = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'doc4ai' / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
-FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
+# Upload memory limits stay at Django's 2.5 MB default (bigger files go to
+# disk): requests run in parallel threads. The 50 MB cap is in converter.views.
+
+RATELIMIT_IP_META_KEY = 'converter.views.client_ip'

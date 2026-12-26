@@ -8,7 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tesseract-ocr \
         tesseract-ocr-por \
         tesseract-ocr-eng \
-        ffmpeg \
         gettext \
     && rm -rf /var/lib/apt/lists/*
 
@@ -32,4 +31,5 @@ RUN DJANGO_SECRET_KEY=build-time-placeholder python manage.py compilemessages \
 USER app
 
 EXPOSE 10000
-CMD gunicorn doc4ai.wsgi --bind 0.0.0.0:${PORT:-10000} --timeout 90 --log-file -
+# One worker: conversion slots and rate-limit counters live in its memory.
+CMD gunicorn doc4ai.wsgi --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 8 --timeout 90 --log-file -
