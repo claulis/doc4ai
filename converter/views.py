@@ -1,19 +1,22 @@
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import uuid
 import zipfile
+from contextlib import contextmanager
+from itertools import islice
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from converter import binary_locator
 from django.conf import settings
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -40,13 +43,14 @@ LANGUAGE_SWITCHER_OPTIONS = [
 # GitHub's /releases/latest/download/<name> URL always redirects to that
 # asset on whichever release is currently marked "latest" — so this link
 # never needs updating when a new desktop build is published.
-DESKTOP_DOWNLOAD_URL = 'https://github.com/claulis/doc4ai/releases/latest/download/doc4ai.exe'
+DESKTOP_DOWNLOAD_URL = 'https://github.com/claulis/doc4ai/releases/latest/download/doc4ai-setup.exe'
+DESKTOP_RELEASE_URL = 'https://github.com/claulis/doc4ai/releases/latest'
 
 ALLOWED_EXTENSIONS = {
-    '.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls',
+    '.pdf', '.docx', '.pptx', '.xlsx', '.xls',
     '.html', '.htm', '.csv', '.json', '.xml', '.txt',
     '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.tif',
-    '.epub', '.zip', '.mp3', '.wav', '.msg',
+    '.epub', '.zip', '.msg',
 }
 
 # Extensions that are ZIP-based and must pass the zip-bomb check
@@ -71,8 +75,6 @@ _MAGIC: dict[str, bytes | tuple[bytes, ...]] = {
     '.bmp':  b'BM',
     '.tiff': (b'II*\x00', b'MM\x00*'),
     '.tif':  (b'II*\x00', b'MM\x00*'),
-    '.mp3':  (b'ID3', b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'),
-    '.wav':  b'RIFF',
     # Office Open XML and plain ZIP share the PK header
     '.zip':  b'PK\x03\x04',
     '.docx': b'PK\x03\x04',
@@ -80,9 +82,7 @@ _MAGIC: dict[str, bytes | tuple[bytes, ...]] = {
     '.pptx': b'PK\x03\x04',
     '.epub': b'PK\x03\x04',
     # Legacy OLE2 compound document
-    '.doc':  b'\xd0\xcf\x11\xe0',
     '.xls':  b'\xd0\xcf\x11\xe0',
-    '.ppt':  b'\xd0\xcf\x11\xe0',
     '.msg':  b'\xd0\xcf\x11\xe0',
 }
 
@@ -115,6 +115,11 @@ _TESSDATA_DIR = binary_locator.tessdata_dir()
 # plenty for OCR of printed text (roughly 150 DPI on a normal page).
 _OCR_MAX_DIMENSION = 1200
 
+# Decoding costs ~5 bytes per pixel however small the file is: a 480 KB PNG
+# can hold 169 megapixels and take over 1 GB. 40 MP peaks around 250 MB and
+# still fits a 600 DPI A4 scan (35 MP).
+_OCR_MAX_PIXELS = 40_000_000
+
 # Overall wall-clock budget for OCR work on a multi-page PDF (rasterizing +
 # every page's tesseract pass combined). The hosting platform's own reverse
 # proxy drops the connection at ~60s no matter what timeout this app sets
@@ -128,19 +133,85 @@ _OCR_TIME_BUDGET = 40
 # memory spike on a 512 MB instance regardless of how much time is left.
 _PDF_OCR_MAX_PAGES = 5
 
+# Long side, in pixels, each PDF page is rendered at: A4 at 150 DPI. A fixed
+# DPI would let the file pick the size — a 310-byte PDF declaring a 111-inch
+# page took pdftoppm over 1 GB.
+_PDF_RENDER_SIZE = 1754
+
+# The server handles requests in threads, but 512 MB only fits one OCR and
+# one MarkItDown conversion at a time. They wait separately, so a slow scan
+# doesn't hold up someone converting a .docx.
+# ponytail: per-process locks (as is the rate limit's cache), so this needs
+# gunicorn --workers 1; use a shared store if it ever runs more than one.
+_OCR_SLOT = threading.Lock()
+_PARSE_SLOT = threading.Lock()
+
+# Seconds to wait for a slot before telling the user to try again. Short
+# because the OCR budget above still has to fit in the proxy's ~60s.
+_SLOT_WAIT = 10
+
+# Seconds a conversion may hold its slot. gunicorn's --timeout only sees the
+# worker's main thread, so it can't notice one stuck in a conversion thread.
+_SLOT_MAX = 90
+
+
+class _Busy(Exception):
+    pass
+
+
+def _restart_worker() -> None:
+    """Python can't kill a stuck thread, so end the process: gunicorn starts
+    a new worker. Does nothing on the desktop, where that would close the app."""
+    if not os.environ.get('SERVER_SOFTWARE', '').startswith('gunicorn'):
+        return
+    print(f'conversion stuck for {_SLOT_MAX}s, restarting worker', file=sys.stderr, flush=True)
+    # The requests dying with this process can't run their own cleanup.
+    shutil.rmtree(Path(settings.MEDIA_ROOT) / 'uploads', ignore_errors=True)
+    os._exit(1)
+
+
+@contextmanager
+def _slot(lock):
+    if not lock.acquire(timeout=_SLOT_WAIT):
+        raise _Busy
+    watchdog = threading.Timer(_SLOT_MAX, _restart_worker)
+    watchdog.daemon = True
+    watchdog.start()
+    try:
+        yield
+    finally:
+        watchdog.cancel()
+        lock.release()
+
+
+def client_ip(request) -> str:
+    """Who the rate limit counts (settings.RATELIMIT_IP_META_KEY). On Render
+    REMOTE_ADDR is the proxy, shared by every visitor. Cloudflare, in front of
+    it, overwrites CF-Connecting-IP, whereas X-Forwarded-For keeps whatever
+    the visitor sent. Elsewhere nothing vouches for the header: ignore it."""
+    if os.environ.get('RENDER'):
+        return request.META.get('HTTP_CF_CONNECTING_IP') or request.META['REMOTE_ADDR']
+    return request.META['REMOTE_ADDR']
+
 
 def _prepare_for_ocr(image_path: str, out_dir: str) -> str | None:
     """Preprocess an image for OCR: downscale if oversized, convert to
     grayscale, and boost contrast. This is standard OCR preprocessing that
     measurably helps tesseract on real-world photos (uneven lighting,
     low contrast) rather than clean flat scans. Returns the prepared file's
-    path, or None if the image can't be read."""
+    path, or None if the image can't be read. Raises DecompressionBombError
+    if it has too many pixels to decode safely."""
     try:
         with Image.open(image_path) as img:
-            if max(img.size) > _OCR_MAX_DIMENSION:
-                img = img.convert('RGB')
-                img.thumbnail((_OCR_MAX_DIMENSION, _OCR_MAX_DIMENSION), Image.LANCZOS)
-            img = ImageOps.autocontrast(img.convert('L'))
+            # Image.open only reads the header, so this runs before decoding.
+            if img.width * img.height > _OCR_MAX_PIXELS:
+                raise Image.DecompressionBombError(f'{img.width}x{img.height} image')
+            # JPEG only (no-op otherwise): decode straight to a reduced size.
+            img.draft('L', (2 * _OCR_MAX_DIMENSION, 2 * _OCR_MAX_DIMENSION))
+            # Grayscale first: resizing 1 byte per pixel instead of 4.
+            img = img.convert('L')
+            img.thumbnail((_OCR_MAX_DIMENSION, _OCR_MAX_DIMENSION), Image.LANCZOS)
+            img = ImageOps.autocontrast(img)
             out_path = os.path.join(out_dir, 'ocr-prepared.png')
             img.save(out_path, 'PNG')
             return out_path
@@ -191,8 +262,22 @@ def _tesseract_ocr(image_path: str, timeout: float = 40) -> tuple[str, bool]:
     if not os.path.exists(_TESSERACT):
         return '', False
     with tempfile.TemporaryDirectory() as tmpdir:
-        ocr_path = _prepare_for_ocr(image_path, tmpdir) or image_path
+        try:
+            ocr_path = _prepare_for_ocr(image_path, tmpdir)
+        except Image.DecompressionBombError as exc:
+            print(f'image refused: {exc}', file=sys.stderr)
+            # Reported as a timeout because that message already tells the
+            # user what to do: upload a lower-resolution scan.
+            return '', True
+        if ocr_path is None:
+            return '', False
         return _run_tesseract(ocr_path, psm=11, timeout=timeout)
+
+
+def _has_page(pdf_path: str, page_num: int) -> bool:
+    from pdfminer.pdfpage import PDFPage  # comes with markitdown[pdf]
+    with open(pdf_path, 'rb') as f:
+        return any(True for _page in islice(PDFPage.get_pages(f), page_num - 1, None))
 
 
 def _pdf_ocr(full_path: str) -> tuple[str, bool]:
@@ -207,9 +292,9 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
     better a partial result than none, especially since the hosting
     platform's own proxy timeout can't be worked around from here.
 
-    Returns (recognized_text, ran_out_of_time) — the second value lets the
-    caller tell "genuinely found nothing" apart from "didn't get to finish",
-    so the error message shown for the latter can say so specifically.
+    Returns (recognized_text, incomplete) — the second value lets the caller
+    warn that pages are missing from the text or, if there is no text, tell
+    "genuinely found nothing" apart from "didn't get to finish".
     """
     if not os.path.exists(_PDFTOPPM):
         return '', False
@@ -220,13 +305,13 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
         for page_num in range(1, _PDF_OCR_MAX_PAGES + 1):
             remaining = deadline - time.monotonic()
             if remaining < 5:
-                ran_out_of_time = True
+                ran_out_of_time = _has_page(full_path, page_num)
                 break
             prefix = os.path.join(tmpdir, f'page{page_num}')
             try:
                 subprocess.run(
-                    [_PDFTOPPM, '-r', '150', '-png', '-f', str(page_num), '-l', str(page_num),
-                     full_path, prefix],
+                    [_PDFTOPPM, '-scale-to', str(_PDF_RENDER_SIZE), '-png',
+                     '-f', str(page_num), '-l', str(page_num), full_path, prefix],
                     check=True, capture_output=True, timeout=min(remaining, 20),
                 )
             except subprocess.TimeoutExpired:
@@ -255,7 +340,8 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
             if page_timed_out:
                 ran_out_of_time = True
                 break
-    return '\n\n'.join(texts), ran_out_of_time
+    over_limit = bool(texts) and _has_page(full_path, _PDF_OCR_MAX_PAGES + 1)
+    return '\n\n'.join(texts), ran_out_of_time or over_limit
 
 
 def _safe_stem(name: str) -> str:
@@ -287,18 +373,23 @@ def index(request):
             'large scanned images). Try uploading fewer pages at a time, or a '
             'lower-resolution scan.'
         ),
+        'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
     return render(request, 'converter/index.html', {
         'language_options': LANGUAGE_SWITCHER_OPTIONS,
         'js_strings': js_strings,
         'desktop_download_url': DESKTOP_DOWNLOAD_URL,
+        'desktop_release_url': DESKTOP_RELEASE_URL,
         'is_desktop_app': settings.DESKTOP_MODE,
     })
 
 
-@ratelimit(key='ip', rate='10/m', method='POST', block=True)
+@ratelimit(key='ip', rate='10/m', method='POST', block=False)
 @require_POST
 def convert(request):
+    if request.limited:
+        return JsonResponse({'success': False, 'error': 'busy'}, status=429)
+
     file = request.FILES.get('document')
     if not file:
         return JsonResponse({'success': False, 'error': 'no_file'}, status=400)
@@ -310,17 +401,17 @@ def convert(request):
     if ext not in ALLOWED_EXTENSIONS:
         return JsonResponse({'success': False, 'error': 'unsupported_type'}, status=400)
 
-    file_bytes = file.read()
-
-    if not _magic_ok(file_bytes[:16], ext):
+    header = file.read(16)
+    file.seek(0)
+    if not _magic_ok(header, ext):
         return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
 
     file_id = str(uuid.uuid4())
     temp_name = f'{file_id}{ext}'
-    temp_path = default_storage.save(f'uploads/{temp_name}', ContentFile(file_bytes))
+    temp_path = default_storage.save(f'uploads/{temp_name}', file)
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
-    ran_out_of_time = False
+    incomplete = False
     try:
         if ext in _ZIP_LIKE and not _zip_safe(full_path):
             return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
@@ -331,13 +422,22 @@ def convert(request):
             # than pay for importing its heavy dependencies (pandas, numpy,
             # onnxruntime) on top of running tesseract — this app runs on a
             # memory-constrained instance where that stacks up fast.
-            content, ran_out_of_time = _tesseract_ocr(full_path)
+            with _slot(_OCR_SLOT):
+                content, incomplete = _tesseract_ocr(full_path)
         else:
-            from markitdown import MarkItDown
-            result = MarkItDown().convert_local(full_path)
-            content = result.text_content
+            with _slot(_PARSE_SLOT):
+                from markitdown import MarkItDown, StreamInfo
+                # local_path is only a label here: the text of a .zip quotes
+                # it, and the real one would show the server's folders.
+                result = MarkItDown().convert_local(
+                    full_path, stream_info=StreamInfo(local_path=file.name),
+                )
+                content = result.text_content
             if ext == '.pdf' and not content.strip():
-                content, ran_out_of_time = _pdf_ocr(full_path)
+                with _slot(_OCR_SLOT):
+                    content, incomplete = _pdf_ocr(full_path)
+    except _Busy:
+        return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:
         print(f'conversion failed for {ext}: {traceback.format_exc()}', file=sys.stderr)
         return JsonResponse({'success': False, 'error': 'conversion_failed'}, status=500)
@@ -346,7 +446,7 @@ def convert(request):
             os.remove(full_path)
 
     if not content or not content.strip():
-        if ran_out_of_time:
+        if incomplete:
             return JsonResponse({'success': False, 'error': 'ocr_timeout'}, status=422)
         return JsonResponse({'success': False, 'error': 'no_content'}, status=422)
 
@@ -355,4 +455,5 @@ def convert(request):
         'success': True,
         'content': content,
         'filename': out_name,
+        'partial': incomplete,
     })
