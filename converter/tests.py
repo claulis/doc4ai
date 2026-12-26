@@ -1,8 +1,10 @@
 import importlib.util
+import io
 import os
 import sys
 import tempfile
 import threading
+import zipfile
 from unittest import mock, skipUnless
 
 from django.contrib.staticfiles.storage import staticfiles_storage
@@ -172,6 +174,68 @@ class ImageLimitTests(SimpleTestCase):
         with mock.patch.object(views, '_tesseract_ocr', record_size):
             views._pdf_ocr(path)
         self.assertEqual(sizes, [(views._PDF_RENDER_SIZE, views._PDF_RENDER_SIZE)])
+
+
+@skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+class PartialPdfTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        settings_override = override_settings(MEDIA_ROOT=tmp.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def _convert_scan(self, pages, ocr_result=('text', False)):
+        pdf = io.BytesIO()
+        page = Image.new('L', (100, 100), 255)
+        page.save(pdf, 'PDF', save_all=True, append_images=[page] * (pages - 1))
+        upload = SimpleUploadedFile('scan.pdf', pdf.getvalue())
+        with mock.patch.object(views, '_tesseract_ocr', return_value=ocr_result):
+            return self.client.post('/convert/', {'document': upload}).json()
+
+    def test_scan_over_the_page_limit_is_reported_as_partial(self):
+        result = self._convert_scan(views._PDF_OCR_MAX_PAGES + 1)
+        self.assertEqual(result['content'].count('text'), views._PDF_OCR_MAX_PAGES)
+        self.assertIs(result['partial'], True)
+
+    def test_scan_at_the_page_limit_is_complete(self):
+        self.assertIs(self._convert_scan(views._PDF_OCR_MAX_PAGES)['partial'], False)
+
+    def test_scan_that_ran_out_of_time_is_reported_as_partial(self):
+        self.assertIs(self._convert_scan(2, ('text', True))['partial'], True)
+
+    def test_time_running_out_after_the_last_page_is_not_partial(self):
+        clock = [0]
+
+        def slow_ocr(image_path, timeout):
+            clock[0] = views._OCR_TIME_BUDGET - 1
+            return 'text', False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'one.pdf')
+            Image.new('L', (100, 100), 255).save(path)
+            with mock.patch.object(views, '_tesseract_ocr', slow_ocr), \
+                    mock.patch.object(views.time, 'monotonic', lambda: clock[0]):
+                self.assertEqual(views._pdf_ocr(path), ('text', False))
+
+    def test_long_scan_without_any_text_is_still_an_error(self):
+        result = self._convert_scan(views._PDF_OCR_MAX_PAGES + 1, ('', False))
+        self.assertEqual(result['error'], 'no_content')
+
+
+class ZipTests(SimpleTestCase):
+    def test_result_names_the_uploaded_file_not_the_server_path(self):
+        cache.clear()
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as zf:
+            zf.writestr('note.txt', 'hello')
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            upload = SimpleUploadedFile('docs.zip', data.getvalue())
+            content = self.client.post('/convert/', {'document': upload}).json()['content']
+        self.assertNotIn(media, content)
+        self.assertIn('`docs.zip`', content)
+        self.assertIn('hello', content)
 
 
 class StaticFilesTests(SimpleTestCase):

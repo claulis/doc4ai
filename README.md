@@ -94,6 +94,9 @@ export DJANGO_DEBUG=True
 # Collect static files and start
 python manage.py collectstatic --noinput
 python manage.py runserver
+
+# Run the tests
+python manage.py test
 ```
 
 Open `http://localhost:8000`.
@@ -127,7 +130,7 @@ The public instance runs on [Render](https://render.com/), built from this repos
    - **Images** (`.jpg`, `.png`, `.gif`, `.bmp`, `.tiff`...) go straight to Tesseract — MarkItDown has no real image OCR without an LLM client, so that step is skipped entirely rather than paying for its heavy dependencies.
    - **Every other format** goes through **MarkItDown**, which already knows how to extract Markdown from PDF, DOCX, XLSX, PPTX, HTML, emails (`.msg`), EPUB, ZIP, and more.
    - **PDFs with no text layer** (scanned documents) automatically fall back to **page-by-page OCR**: each page is rasterized individually by Poppler (`pdftoppm`) and passed to Tesseract, keeping peak memory bounded to a single page at a time instead of the whole document.
-4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway). One OCR and one document conversion run at a time, to fit the instance's memory; anyone else waits up to 10 seconds and is then asked to try again.
+4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned, with a warning that it is incomplete, instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway). One OCR and one document conversion run at a time, to fit the instance's memory; anyone else waits up to 10 seconds and is then asked to try again.
 5. **Response and cleanup** — the resulting Markdown is returned as JSON, and the temporary file is **always deleted** in the `finally` block, even on error. None of the submitted content is ever persisted or logged.
 
 ## Software architecture

@@ -10,6 +10,7 @@ import traceback
 import uuid
 import zipfile
 from contextlib import contextmanager
+from itertools import islice
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -273,6 +274,12 @@ def _tesseract_ocr(image_path: str, timeout: float = 40) -> tuple[str, bool]:
         return _run_tesseract(ocr_path, psm=11, timeout=timeout)
 
 
+def _has_page(pdf_path: str, page_num: int) -> bool:
+    from pdfminer.pdfpage import PDFPage  # comes with markitdown[pdf]
+    with open(pdf_path, 'rb') as f:
+        return any(True for _page in islice(PDFPage.get_pages(f), page_num - 1, None))
+
+
 def _pdf_ocr(full_path: str) -> tuple[str, bool]:
     """OCR fallback for PDFs where text extraction returns empty (e.g. custom-encoded
     fonts, or a scanned/photographed document with no real text layer at all).
@@ -285,9 +292,9 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
     better a partial result than none, especially since the hosting
     platform's own proxy timeout can't be worked around from here.
 
-    Returns (recognized_text, ran_out_of_time) — the second value lets the
-    caller tell "genuinely found nothing" apart from "didn't get to finish",
-    so the error message shown for the latter can say so specifically.
+    Returns (recognized_text, incomplete) — the second value lets the caller
+    warn that pages are missing from the text or, if there is no text, tell
+    "genuinely found nothing" apart from "didn't get to finish".
     """
     if not os.path.exists(_PDFTOPPM):
         return '', False
@@ -298,7 +305,7 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
         for page_num in range(1, _PDF_OCR_MAX_PAGES + 1):
             remaining = deadline - time.monotonic()
             if remaining < 5:
-                ran_out_of_time = True
+                ran_out_of_time = _has_page(full_path, page_num)
                 break
             prefix = os.path.join(tmpdir, f'page{page_num}')
             try:
@@ -333,7 +340,8 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
             if page_timed_out:
                 ran_out_of_time = True
                 break
-    return '\n\n'.join(texts), ran_out_of_time
+    over_limit = bool(texts) and _has_page(full_path, _PDF_OCR_MAX_PAGES + 1)
+    return '\n\n'.join(texts), ran_out_of_time or over_limit
 
 
 def _safe_stem(name: str) -> str:
@@ -403,7 +411,7 @@ def convert(request):
     temp_path = default_storage.save(f'uploads/{temp_name}', file)
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
-    ran_out_of_time = False
+    incomplete = False
     try:
         if ext in _ZIP_LIKE and not _zip_safe(full_path):
             return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
@@ -415,14 +423,19 @@ def convert(request):
             # onnxruntime) on top of running tesseract — this app runs on a
             # memory-constrained instance where that stacks up fast.
             with _slot(_OCR_SLOT):
-                content, ran_out_of_time = _tesseract_ocr(full_path)
+                content, incomplete = _tesseract_ocr(full_path)
         else:
             with _slot(_PARSE_SLOT):
-                from markitdown import MarkItDown
-                content = MarkItDown().convert_local(full_path).text_content
+                from markitdown import MarkItDown, StreamInfo
+                # local_path is only a label here: the text of a .zip quotes
+                # it, and the real one would show the server's folders.
+                result = MarkItDown().convert_local(
+                    full_path, stream_info=StreamInfo(local_path=file.name),
+                )
+                content = result.text_content
             if ext == '.pdf' and not content.strip():
                 with _slot(_OCR_SLOT):
-                    content, ran_out_of_time = _pdf_ocr(full_path)
+                    content, incomplete = _pdf_ocr(full_path)
     except _Busy:
         return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:
@@ -433,7 +446,7 @@ def convert(request):
             os.remove(full_path)
 
     if not content or not content.strip():
-        if ran_out_of_time:
+        if incomplete:
             return JsonResponse({'success': False, 'error': 'ocr_timeout'}, status=422)
         return JsonResponse({'success': False, 'error': 'no_content'}, status=422)
 
@@ -442,4 +455,5 @@ def convert(request):
         'success': True,
         'content': content,
         'filename': out_name,
+        'partial': incomplete,
     })
