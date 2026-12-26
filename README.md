@@ -127,7 +127,7 @@ The public instance runs on [Render](https://render.com/), built from this repos
    - **Images** (`.jpg`, `.png`, `.gif`, `.bmp`, `.tiff`...) go straight to Tesseract — MarkItDown has no real image OCR without an LLM client, so that step is skipped entirely rather than paying for its heavy dependencies.
    - **Every other format** goes through **MarkItDown**, which already knows how to extract Markdown from PDF, DOCX, XLSX, PPTX, HTML, emails (`.msg`), EPUB, ZIP, and more.
    - **PDFs with no text layer** (scanned documents) automatically fall back to **page-by-page OCR**: each page is rasterized individually by Poppler (`pdftoppm`) and passed to Tesseract, keeping peak memory bounded to a single page at a time instead of the whole document.
-4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway).
+4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway). One OCR and one document conversion run at a time, to fit the instance's memory; anyone else waits up to 10 seconds and is then asked to try again.
 5. **Response and cleanup** — the resulting Markdown is returned as JSON, and the temporary file is **always deleted** in the `finally` block, even on error. None of the submitted content is ever persisted or logged.
 
 ## Software architecture
@@ -228,7 +228,7 @@ doc4ai/
 - Byte-signature (magic bytes) validation for every file type
 - Zip-bomb protection (512 MB uncompressed limit)
 - 50 MB upload size limit per file
-- Rate limiting of 10 requests/minute per IP
+- Rate limiting of 10 requests/minute per IP (on Render, read from Cloudflare's `CF-Connecting-IP`)
 - CSRF enabled on every POST route
 - Security headers via custom middleware (CSP, Referrer-Policy, Permissions-Policy)
 - Container runs as a non-root user

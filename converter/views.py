@@ -1,19 +1,21 @@
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import uuid
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from converter import binary_locator
 from django.conf import settings
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -134,6 +136,61 @@ _PDF_OCR_MAX_PAGES = 5
 # DPI would let the file pick the size — a 310-byte PDF declaring a 111-inch
 # page took pdftoppm over 1 GB.
 _PDF_RENDER_SIZE = 1754
+
+# The server handles requests in threads, but 512 MB only fits one OCR and
+# one MarkItDown conversion at a time. They wait separately, so a slow scan
+# doesn't hold up someone converting a .docx.
+# ponytail: per-process locks (as is the rate limit's cache), so this needs
+# gunicorn --workers 1; use a shared store if it ever runs more than one.
+_OCR_SLOT = threading.Lock()
+_PARSE_SLOT = threading.Lock()
+
+# Seconds to wait for a slot before telling the user to try again. Short
+# because the OCR budget above still has to fit in the proxy's ~60s.
+_SLOT_WAIT = 10
+
+# Seconds a conversion may hold its slot. gunicorn's --timeout only sees the
+# worker's main thread, so it can't notice one stuck in a conversion thread.
+_SLOT_MAX = 90
+
+
+class _Busy(Exception):
+    pass
+
+
+def _restart_worker() -> None:
+    """Python can't kill a stuck thread, so end the process: gunicorn starts
+    a new worker. Does nothing on the desktop, where that would close the app."""
+    if not os.environ.get('SERVER_SOFTWARE', '').startswith('gunicorn'):
+        return
+    print(f'conversion stuck for {_SLOT_MAX}s, restarting worker', file=sys.stderr, flush=True)
+    # The requests dying with this process can't run their own cleanup.
+    shutil.rmtree(Path(settings.MEDIA_ROOT) / 'uploads', ignore_errors=True)
+    os._exit(1)
+
+
+@contextmanager
+def _slot(lock):
+    if not lock.acquire(timeout=_SLOT_WAIT):
+        raise _Busy
+    watchdog = threading.Timer(_SLOT_MAX, _restart_worker)
+    watchdog.daemon = True
+    watchdog.start()
+    try:
+        yield
+    finally:
+        watchdog.cancel()
+        lock.release()
+
+
+def client_ip(request) -> str:
+    """Who the rate limit counts (settings.RATELIMIT_IP_META_KEY). On Render
+    REMOTE_ADDR is the proxy, shared by every visitor. Cloudflare, in front of
+    it, overwrites CF-Connecting-IP, whereas X-Forwarded-For keeps whatever
+    the visitor sent. Elsewhere nothing vouches for the header: ignore it."""
+    if os.environ.get('RENDER'):
+        return request.META.get('HTTP_CF_CONNECTING_IP') or request.META['REMOTE_ADDR']
+    return request.META['REMOTE_ADDR']
 
 
 def _prepare_for_ocr(image_path: str, out_dir: str) -> str | None:
@@ -308,6 +365,7 @@ def index(request):
             'large scanned images). Try uploading fewer pages at a time, or a '
             'lower-resolution scan.'
         ),
+        'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
     return render(request, 'converter/index.html', {
         'language_options': LANGUAGE_SWITCHER_OPTIONS,
@@ -318,9 +376,12 @@ def index(request):
     })
 
 
-@ratelimit(key='ip', rate='10/m', method='POST', block=True)
+@ratelimit(key='ip', rate='10/m', method='POST', block=False)
 @require_POST
 def convert(request):
+    if request.limited:
+        return JsonResponse({'success': False, 'error': 'busy'}, status=429)
+
     file = request.FILES.get('document')
     if not file:
         return JsonResponse({'success': False, 'error': 'no_file'}, status=400)
@@ -332,14 +393,14 @@ def convert(request):
     if ext not in ALLOWED_EXTENSIONS:
         return JsonResponse({'success': False, 'error': 'unsupported_type'}, status=400)
 
-    file_bytes = file.read()
-
-    if not _magic_ok(file_bytes[:16], ext):
+    header = file.read(16)
+    file.seek(0)
+    if not _magic_ok(header, ext):
         return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
 
     file_id = str(uuid.uuid4())
     temp_name = f'{file_id}{ext}'
-    temp_path = default_storage.save(f'uploads/{temp_name}', ContentFile(file_bytes))
+    temp_path = default_storage.save(f'uploads/{temp_name}', file)
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
     ran_out_of_time = False
@@ -353,13 +414,17 @@ def convert(request):
             # than pay for importing its heavy dependencies (pandas, numpy,
             # onnxruntime) on top of running tesseract — this app runs on a
             # memory-constrained instance where that stacks up fast.
-            content, ran_out_of_time = _tesseract_ocr(full_path)
+            with _slot(_OCR_SLOT):
+                content, ran_out_of_time = _tesseract_ocr(full_path)
         else:
-            from markitdown import MarkItDown
-            result = MarkItDown().convert_local(full_path)
-            content = result.text_content
+            with _slot(_PARSE_SLOT):
+                from markitdown import MarkItDown
+                content = MarkItDown().convert_local(full_path).text_content
             if ext == '.pdf' and not content.strip():
-                content, ran_out_of_time = _pdf_ocr(full_path)
+                with _slot(_OCR_SLOT):
+                    content, ran_out_of_time = _pdf_ocr(full_path)
+    except _Busy:
+        return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:
         print(f'conversion failed for {ext}: {traceback.format_exc()}', file=sys.stderr)
         return JsonResponse({'success': False, 'error': 'conversion_failed'}, status=500)

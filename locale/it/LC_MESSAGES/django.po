@@ -113,3 +113,6 @@ msgstr "Installazione rapida, senza diritti di amministratore. Se Windows mostra
 
 msgid "Release notes and SHA-256"
 msgstr "Note di rilascio e SHA-256"
+
+msgid "Too many conversions right now. Wait a minute and try again."
+msgstr "Ci sono troppe conversioni in corso. Attendi un minuto e riprova."

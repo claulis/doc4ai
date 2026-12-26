@@ -113,3 +113,6 @@ msgstr "त्वरित इंस्टॉलर, एडमिन अधि�
 
 msgid "Release notes and SHA-256"
 msgstr "रिलीज़ नोट्स और SHA-256"
+
+msgid "Too many conversions right now. Wait a minute and try again."
+msgstr "अभी बहुत सारे रूपांतरण चल रहे हैं। एक मिनट प्रतीक्षा करें और पुनः प्रयास करें।"

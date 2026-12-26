@@ -106,5 +106,7 @@ if DESKTOP_MODE:
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
-FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
+# Upload memory limits stay at Django's 2.5 MB default (bigger files go to
+# disk): requests run in parallel threads. The 50 MB cap is in converter.views.
+
+RATELIMIT_IP_META_KEY = 'converter.views.client_ip'
