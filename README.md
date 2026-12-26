@@ -22,7 +22,7 @@
 <p align="center">
   <a href="https://doc4ai-own5.onrender.com"><b>🌐 Open the live Render deploy</b></a>
   ·
-  <a href="https://github.com/claulis/doc4ai/releases/latest/download/doc4ai.exe"><b>⬇ Download the desktop version (Windows)</b></a>
+  <a href="https://github.com/claulis/doc4ai/releases/latest/download/doc4ai-setup.exe"><b>⬇ Download the desktop version (Windows)</b></a>
 </p>
 
 Convert any document to **Markdown** in one click. Markdown saves tokens by stripping away the formatting noise of files like `.docx`, `.pdf`, or `.html`, keeping only the essential semantic structure — the format language models understand and process with the most accuracy and efficiency.
@@ -45,7 +45,7 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 
 ## Features
 
-- **One-click Markdown conversion** for 20+ file formats (documents, spreadsheets, presentations, images, emails, audio, HTML/text).
+- **One-click Markdown conversion** for 20+ file formats (documents, spreadsheets, presentations, images, emails, HTML/text).
 - **Automatic OCR** for scanned PDFs with no text layer and for images (photos of documents, posters, flyers), via Tesseract + Poppler.
 - **Multilingual interface** — 8 languages (Portuguese, English, Italian, German, French, Spanish, Chinese, Hindi), with automatic browser-language detection.
 - **Offline desktop version** for Windows — single executable, no installation and no network dependency, with the same interface and conversion logic as the website.
@@ -63,10 +63,10 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 
 | Category | Extensions |
 |-----------|-----------|
-| Documents | PDF, DOCX, DOC, PPTX, PPT, XLSX, XLS |
+| Documents | PDF, DOCX, PPTX, XLSX, XLS |
 | Web / Text | HTML, HTM, CSV, JSON, XML, TXT |
 | Images | JPG, JPEG, PNG, GIF, BMP, TIFF, TIF |
-| Other | EPUB, ZIP, MP3, WAV, MSG |
+| Other | EPUB, ZIP, MSG |
 
 > PDFs with no text layer and all images are automatically processed via OCR (Tesseract + Poppler).
 
@@ -84,8 +84,8 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 git clone https://github.com/claulis/doc4ai.git
 cd doc4ai
 
-# Install dependencies
-pip install -r requirements.txt
+# Install dependencies (django-browser-reload is only needed with DJANGO_DEBUG=True)
+pip install -r requirements.txt django-browser-reload
 
 # Set environment variables
 export DJANGO_SECRET_KEY="your-secret-key"
@@ -107,7 +107,7 @@ docker run -p 10000:10000 -e DJANGO_SECRET_KEY="your-secret-key" doc4ai
 
 ### Desktop version (Windows)
 
-Download the ready-made executable from [Releases](https://github.com/claulis/doc4ai/releases/latest/download/doc4ai.exe), or see how to build your own in [`desktop/README.md`](desktop/README.md).
+Download the installer from [Releases](https://github.com/claulis/doc4ai/releases/latest/download/doc4ai-setup.exe) (per-user install, no admin rights needed; a portable `.zip` and SHA-256 checksums are on the [release page](https://github.com/claulis/doc4ai/releases/latest)), or see how to build your own in [`desktop/README.md`](desktop/README.md).
 
 ## Deploy
 
@@ -125,9 +125,9 @@ The public instance runs on [Render](https://render.com/), built from this repos
    - for ZIP-based formats (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.zip`), an uncompressed-size check to block *zip bombs*.
 3. **Routing by type:**
    - **Images** (`.jpg`, `.png`, `.gif`, `.bmp`, `.tiff`...) go straight to Tesseract — MarkItDown has no real image OCR without an LLM client, so that step is skipped entirely rather than paying for its heavy dependencies.
-   - **Every other format** goes through **MarkItDown**, which already knows how to extract Markdown from PDF, DOCX, XLSX, PPTX, HTML, emails (`.msg`), EPUB, ZIP, audio, and more.
+   - **Every other format** goes through **MarkItDown**, which already knows how to extract Markdown from PDF, DOCX, XLSX, PPTX, HTML, emails (`.msg`), EPUB, ZIP, and more.
    - **PDFs with no text layer** (scanned documents) automatically fall back to **page-by-page OCR**: each page is rasterized individually by Poppler (`pdftoppm`) and passed to Tesseract, keeping peak memory bounded to a single page at a time instead of the whole document.
-4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway).
+4. **Time and page budget** — PDF OCR respects a page cap and an overall time budget; if a document can't finish in time, whatever text was already recognized is returned instead of failing the whole conversion (the hosting platform's own reverse proxy drops the connection at ~60s anyway). One OCR and one document conversion run at a time, to fit the instance's memory; anyone else waits up to 10 seconds and is then asked to try again.
 5. **Response and cleanup** — the resulting Markdown is returned as JSON, and the temporary file is **always deleted** in the `finally` block, even on error. None of the submitted content is ever persisted or logged.
 
 ## Software architecture
@@ -228,7 +228,7 @@ doc4ai/
 - Byte-signature (magic bytes) validation for every file type
 - Zip-bomb protection (512 MB uncompressed limit)
 - 50 MB upload size limit per file
-- Rate limiting of 10 requests/minute per IP
+- Rate limiting of 10 requests/minute per IP (on Render, read from Cloudflare's `CF-Connecting-IP`)
 - CSRF enabled on every POST route
 - Security headers via custom middleware (CSP, Referrer-Policy, Permissions-Policy)
 - Container runs as a non-root user
@@ -238,7 +238,7 @@ doc4ai/
 | Variable | Default | Description |
 |----------|--------|-----------|
 | `DJANGO_SECRET_KEY` | *(required in production)* | Django's secret key |
-| `DJANGO_DEBUG` | `False` | Enables debug mode |
+| `DJANGO_DEBUG` | `False` | Enables debug mode (requires `django-browser-reload`) |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Allowed hosts (comma-separated) |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost,http://127.0.0.1` | Trusted origins for CSRF |
 | `DJANGO_SECURE_SSL_REDIRECT` | `False` | Redirects HTTP → HTTPS |

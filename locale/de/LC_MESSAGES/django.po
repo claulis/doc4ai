@@ -108,5 +108,11 @@ msgstr "Die Verarbeitung dieses Dokuments hat zu lange gedauert (es könnte mehr
 msgid "Download"
 msgstr "Herunterladen"
 
-msgid "No installation needed — just download and run."
-msgstr "Keine Installation nötig — einfach herunterladen und starten."
+msgid "Quick installer, no admin rights needed. If Windows shows “Windows protected your PC”, click “More info” → “Run anyway”."
+msgstr "Schneller Installer, keine Administratorrechte nötig. Wenn Windows „Der Computer wurde durch Windows geschützt“ anzeigt, auf „Weitere Informationen“ → „Trotzdem ausführen“ klicken."
+
+msgid "Release notes and SHA-256"
+msgstr "Versionshinweise und SHA-256"
+
+msgid "Too many conversions right now. Wait a minute and try again."
+msgstr "Zurzeit laufen zu viele Konvertierungen. Warten Sie eine Minute und versuchen Sie es erneut."
