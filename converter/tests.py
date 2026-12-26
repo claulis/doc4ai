@@ -1,0 +1,109 @@
+import importlib.util
+import os
+import sys
+import tempfile
+from unittest import mock, skipUnless
+
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import SimpleTestCase, override_settings
+from PIL import Image
+
+from converter import views
+
+
+class UnsupportedFormatTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()  # the rate limit is counted per IP in the cache
+
+    def _error_for(self, name, content):
+        response = self.client.post('/convert/', {'document': SimpleUploadedFile(name, content)})
+        return response.status_code, response.json().get('error')
+
+    def test_audio_is_rejected(self):
+        for name, content in [('a.wav', b'RIFF0000WAVE'), ('a.mp3', b'ID3')]:
+            with self.subTest(name):
+                self.assertEqual(self._error_for(name, content), (400, 'unsupported_type'))
+
+    def test_legacy_word_and_powerpoint_are_rejected(self):
+        for name in ('a.doc', 'a.ppt'):
+            with self.subTest(name):
+                self.assertEqual(
+                    self._error_for(name, b'\xd0\xcf\x11\xe0' + b'\0' * 512),
+                    (400, 'unsupported_type'),
+                )
+
+    def test_speech_recognition_is_not_installed(self):
+        # markitdown sends audio to Google whenever this package is present,
+        # including audio found inside a .zip — which the extension check
+        # above can't see. Its absence is what keeps conversions local.
+        self.assertIsNone(
+            importlib.util.find_spec('speech_recognition'),
+            'reinstall from requirements.txt in a clean environment',
+        )
+
+
+class ImageLimitTests(SimpleTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def _png(self, size):
+        path = os.path.join(self.tmp, 'in.png')
+        Image.new('1', size).save(path)
+        return path
+
+    # Any existing file passes for tesseract: these images must never reach it.
+    @mock.patch.object(views, '_TESSERACT', sys.executable)
+    def test_oversized_image_is_refused_without_running_tesseract(self):
+        with mock.patch.object(views, '_run_tesseract') as run:
+            result = views._tesseract_ocr(self._png((10000, 5000)))
+        run.assert_not_called()
+        self.assertEqual(result, ('', True))
+
+    @mock.patch.object(views, '_TESSERACT', sys.executable)
+    def test_unreadable_image_is_refused_without_running_tesseract(self):
+        path = os.path.join(self.tmp, 'bad.png')
+        with open(path, 'wb') as f:
+            f.write(b'\x89PNG\r\n\x1a\n')
+        with mock.patch.object(views, '_run_tesseract') as run:
+            result = views._tesseract_ocr(path)
+        run.assert_not_called()
+        self.assertEqual(result, ('', False))
+
+    def test_600dpi_a4_scan_is_still_accepted(self):
+        out = views._prepare_for_ocr(self._png((4960, 7016)), self.tmp)
+        with Image.open(out) as img:
+            self.assertEqual(max(img.size), views._OCR_MAX_DIMENSION)
+
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_huge_pdf_page_is_rendered_at_a_fixed_size(self):
+        # Pillow writes one point per pixel at 72 DPI, so 0.01 DPI makes this
+        # 1x1 image a 7200-point (100-inch) page: 15000x15000 px at 150 DPI.
+        path = os.path.join(self.tmp, 'huge.pdf')
+        Image.new('L', (1, 1)).save(path, resolution=0.01)
+        sizes = []
+
+        def record_size(image_path, timeout):
+            with Image.open(image_path) as img:
+                sizes.append(img.size)
+            return 'text', False
+
+        with mock.patch.object(views, '_tesseract_ocr', record_size):
+            views._pdf_ocr(path)
+        self.assertEqual(sizes, [(views._PDF_RENDER_SIZE, views._PDF_RENDER_SIZE)])
+
+
+class StaticFilesTests(SimpleTestCase):
+    def test_static_files_are_hashed_and_compressed(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(STATIC_ROOT=root):
+            call_command('collectstatic', interactive=False, verbosity=0)
+            url = staticfiles_storage.url('converter/js/app.js')
+            self.assertRegex(url, r'app\.[0-9a-f]{12}\.js$')
+            self.assertTrue(os.path.exists(
+                os.path.join(root, 'converter', 'js', os.path.basename(url) + '.gz')
+            ))
