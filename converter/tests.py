@@ -2,6 +2,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import threading
 from unittest import mock, skipUnless
 
 from django.contrib.staticfiles.storage import staticfiles_storage
@@ -43,6 +44,81 @@ class UnsupportedFormatTests(SimpleTestCase):
             importlib.util.find_spec('speech_recognition'),
             'reinstall from requirements.txt in a clean environment',
         )
+
+
+class RateLimitTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _statuses(self, count, **headers):
+        return [self.client.post('/convert/', **headers).status_code for _ in range(count)]
+
+    @mock.patch.dict(os.environ, {'RENDER': 'true'})
+    def test_each_visitor_behind_render_has_their_own_limit(self):
+        self._statuses(10, HTTP_CF_CONNECTING_IP='203.0.113.1')
+        self.assertEqual(self._statuses(1, HTTP_CF_CONNECTING_IP='203.0.113.1'), [429])
+        self.assertEqual(self._statuses(1, HTTP_CF_CONNECTING_IP='203.0.113.2'), [400])
+
+    @mock.patch.dict(os.environ, {'RENDER': 'true'})
+    def test_render_request_without_the_header_is_still_limited(self):
+        self.assertEqual(self._statuses(11)[-1], 429)
+
+    def test_header_is_ignored_outside_render(self):
+        os.environ.pop('RENDER', None)
+        for i in range(10):
+            self._statuses(1, HTTP_CF_CONNECTING_IP=f'203.0.113.{i}')
+        response = self.client.post('/convert/', HTTP_CF_CONNECTING_IP='203.0.113.99')
+        self.assertEqual((response.status_code, response.json()['error']), (429, 'busy'))
+
+
+class ConversionSlotTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        self.media = media.name
+        settings_override = override_settings(MEDIA_ROOT=self.media)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def _convert(self, name, content):
+        return self.client.post('/convert/', {'document': SimpleUploadedFile(name, content)})
+
+    @mock.patch.object(views, '_SLOT_WAIT', 0)
+    def test_running_ocr_does_not_block_other_documents(self):
+        with views._OCR_SLOT:
+            self.assertEqual(self._convert('a.txt', b'hello').status_code, 200)
+
+    @mock.patch.object(views, '_SLOT_WAIT', 0)
+    def test_second_ocr_is_told_to_retry_and_its_upload_is_deleted(self):
+        with views._OCR_SLOT:
+            response = self._convert('a.png', b'\x89PNG\r\n\x1a\n')
+        self.assertEqual((response.status_code, response.json()['error']), (503, 'busy'))
+        self.assertEqual(os.listdir(os.path.join(self.media, 'uploads')), [])
+
+    def test_stuck_conversion_restarts_the_worker(self):
+        restarted = threading.Event()
+        with mock.patch.object(views, '_SLOT_MAX', 0.01), \
+                mock.patch.object(views, '_restart_worker', restarted.set):
+            with views._slot(threading.Lock()):
+                self.assertTrue(restarted.wait(5))
+
+    def test_finished_conversion_frees_the_slot_and_never_restarts(self):
+        lock = threading.Lock()
+        with mock.patch.object(views, '_SLOT_MAX', 0.05), \
+                mock.patch.object(views, '_restart_worker') as restart:
+            with views._slot(lock):
+                pass
+            self.assertFalse(threading.Event().wait(0.2))
+        restart.assert_not_called()
+        self.assertFalse(lock.locked())
+
+    def test_large_upload_is_not_held_in_memory(self):
+        # Several requests run at once now; 50 MB each would not fit in RAM.
+        with mock.patch.object(views.default_storage, 'save', side_effect=OSError) as save:
+            with self.assertRaises(OSError):
+                self._convert('a.txt', b'a' * 5_000_000)
+        self.assertTrue(hasattr(save.call_args.args[1], 'temporary_file_path'))
 
 
 class ImageLimitTests(SimpleTestCase):

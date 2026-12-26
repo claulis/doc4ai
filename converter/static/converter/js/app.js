@@ -8,7 +8,8 @@
     corrupted: I18N.errorCorrupted,
     conversion_failed: I18N.errorConversionFailed,
     no_content: I18N.errorNoContent,
-    ocr_timeout: I18N.errorOcrTimeout
+    ocr_timeout: I18N.errorOcrTimeout,
+    busy: I18N.errorBusy
   };
 
   /* ── tema ── */
