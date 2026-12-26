@@ -8,7 +8,8 @@
     corrupted: I18N.errorCorrupted,
     conversion_failed: I18N.errorConversionFailed,
     no_content: I18N.errorNoContent,
-    ocr_timeout: I18N.errorOcrTimeout
+    ocr_timeout: I18N.errorOcrTimeout,
+    busy: I18N.errorBusy
   };
 
   /* ── tema ── */
@@ -75,6 +76,8 @@
   var progressText = document.getElementById('progressText');
   var resultSection = document.getElementById('resultSection');
   var successState = document.getElementById('successState');
+  var successMessage = document.getElementById('successMessage');
+  var partialMessage = document.getElementById('partialMessage');
   var errorState = document.getElementById('errorState');
   var errorMessage = document.getElementById('errorMessage');
   var downloadBtn = document.getElementById('downloadBtn');
@@ -93,8 +96,8 @@
 
   var EST_RATES = {
     pdf:  [2, 3],
-    docx: [1, 1],   doc:  [1, 1.2],
-    pptx: [2, 1.5], ppt:  [2, 1.8],
+    docx: [1, 1],
+    pptx: [2, 1.5],
     xlsx: [1, 0.8], xls:  [1, 1],
     html: [0.5, 0.3], htm: [0.5, 0.3],
     csv:  [0.5, 0.2], json: [0.5, 0.2], xml: [0.5, 0.3],
@@ -103,7 +106,6 @@
     gif:  [3, 2], bmp:  [3, 2], tiff: [4, 2.5], tif: [4, 2.5],
     epub: [2, 1.5],
     zip:  [3, 2],
-    mp3:  [5, 4], wav: [5, 5],
     msg:  [1, 1]
   };
 
@@ -219,7 +221,7 @@
         if (xhr.status >= 200 && xhr.status < 300 && resp.success) {
           mdContent = resp.content;
           mdFilename = resp.filename || 'documento.md';
-          showSuccess();
+          showSuccess(resp.partial);
         } else {
           showError(resp.error);
         }
@@ -235,11 +237,13 @@
   }
 
   /* ── resultado ── */
-  function showSuccess() {
+  function showSuccess(partial) {
     clearInterval(countdownTimer);
     progressSection.classList.remove('visible');
     resultSection.classList.add('visible');
     successState.hidden = false;
+    successMessage.hidden = !!partial;
+    partialMessage.hidden = !partial;
     errorState.hidden = true;
   }
 
