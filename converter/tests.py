@@ -2,7 +2,7 @@ import importlib.util
 import os
 import sys
 import tempfile
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.cache import cache
@@ -78,6 +78,24 @@ class ImageLimitTests(SimpleTestCase):
         out = views._prepare_for_ocr(self._png((4960, 7016)), self.tmp)
         with Image.open(out) as img:
             self.assertEqual(max(img.size), views._OCR_MAX_DIMENSION)
+
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_huge_pdf_page_is_rendered_at_a_fixed_size(self):
+        # Pillow writes one point per pixel at 72 DPI, so 0.01 DPI makes this
+        # 1x1 image a 7200-point (100-inch) page: 15000x15000 px at 150 DPI.
+        path = os.path.join(self.tmp, 'huge.pdf')
+        Image.new('L', (1, 1)).save(path, resolution=0.01)
+        sizes = []
+
+        def record_size(image_path, timeout):
+            with Image.open(image_path) as img:
+                sizes.append(img.size)
+            return 'text', False
+
+        with mock.patch.object(views, '_tesseract_ocr', record_size):
+            views._pdf_ocr(path)
+        self.assertEqual(sizes, [(views._PDF_RENDER_SIZE, views._PDF_RENDER_SIZE)])
 
 
 class StaticFilesTests(SimpleTestCase):

@@ -84,8 +84,8 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 git clone https://github.com/claulis/doc4ai.git
 cd doc4ai
 
-# Install dependencies
-pip install -r requirements.txt
+# Install dependencies (django-browser-reload is only needed with DJANGO_DEBUG=True)
+pip install -r requirements.txt django-browser-reload
 
 # Set environment variables
 export DJANGO_SECRET_KEY="your-secret-key"
@@ -238,7 +238,7 @@ doc4ai/
 | Variable | Default | Description |
 |----------|--------|-----------|
 | `DJANGO_SECRET_KEY` | *(required in production)* | Django's secret key |
-| `DJANGO_DEBUG` | `False` | Enables debug mode |
+| `DJANGO_DEBUG` | `False` | Enables debug mode (requires `django-browser-reload`) |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Allowed hosts (comma-separated) |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost,http://127.0.0.1` | Trusted origins for CSRF |
 | `DJANGO_SECURE_SSL_REDIRECT` | `False` | Redirects HTTP → HTTPS |

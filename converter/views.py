@@ -130,6 +130,11 @@ _OCR_TIME_BUDGET = 40
 # memory spike on a 512 MB instance regardless of how much time is left.
 _PDF_OCR_MAX_PAGES = 5
 
+# Long side, in pixels, each PDF page is rendered at: A4 at 150 DPI. A fixed
+# DPI would let the file pick the size — a 310-byte PDF declaring a 111-inch
+# page took pdftoppm over 1 GB.
+_PDF_RENDER_SIZE = 1754
+
 
 def _prepare_for_ocr(image_path: str, out_dir: str) -> str | None:
     """Preprocess an image for OCR: downscale if oversized, convert to
@@ -241,8 +246,8 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
             prefix = os.path.join(tmpdir, f'page{page_num}')
             try:
                 subprocess.run(
-                    [_PDFTOPPM, '-r', '150', '-png', '-f', str(page_num), '-l', str(page_num),
-                     full_path, prefix],
+                    [_PDFTOPPM, '-scale-to', str(_PDF_RENDER_SIZE), '-png',
+                     '-f', str(page_num), '-l', str(page_num), full_path, prefix],
                     check=True, capture_output=True, timeout=min(remaining, 20),
                 )
             except subprocess.TimeoutExpired:
