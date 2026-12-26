@@ -76,6 +76,8 @@
   var progressText = document.getElementById('progressText');
   var resultSection = document.getElementById('resultSection');
   var successState = document.getElementById('successState');
+  var successMessage = document.getElementById('successMessage');
+  var partialMessage = document.getElementById('partialMessage');
   var errorState = document.getElementById('errorState');
   var errorMessage = document.getElementById('errorMessage');
   var downloadBtn = document.getElementById('downloadBtn');
@@ -219,7 +221,7 @@
         if (xhr.status >= 200 && xhr.status < 300 && resp.success) {
           mdContent = resp.content;
           mdFilename = resp.filename || 'documento.md';
-          showSuccess();
+          showSuccess(resp.partial);
         } else {
           showError(resp.error);
         }
@@ -235,11 +237,13 @@
   }
 
   /* ── resultado ── */
-  function showSuccess() {
+  function showSuccess(partial) {
     clearInterval(countdownTimer);
     progressSection.classList.remove('visible');
     resultSection.classList.add('visible');
     successState.hidden = false;
+    successMessage.hidden = !!partial;
+    partialMessage.hidden = !partial;
     errorState.hidden = true;
   }
 
