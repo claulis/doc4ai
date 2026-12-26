@@ -45,10 +45,9 @@ ISCC desktop\installer.iss
 
 ## Redução de tamanho
 
-O site usa `markitdown[all]`, que traz SDKs do Azure, transcrição de áudio
-(speechrecognition/pydub, ~30 MB) e YouTube — nada disso serve para um app
-desktop offline. O build desktop usa `markitdown[pdf,docx,pptx,xls,xlsx,outlook]`
-(veja `requirements-desktop.txt`), cortando essas dependências. `magika`
+O site e o build desktop usam `markitdown[pdf,docx,pptx,xls,xlsx,outlook]`, não
+`markitdown[all]`, que traz SDKs do Azure, YouTube e transcrição de áudio
+(speechrecognition/pydub, ~30 MB) — esta última envia o áudio para o Google. `magika`
 (detecção de tipo de arquivo) continua sendo uma dependência obrigatória do
 markitdown e traz onnxruntime+numpy — é o maior peso restante, sem como
 evitar sem trocar de biblioteca de conversão.
