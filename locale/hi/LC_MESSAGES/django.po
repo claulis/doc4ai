@@ -122,3 +122,6 @@ msgstr "इस PDF के केवल शुरुआती पृष्ठ ब
 
 msgid "Privacy notice"
 msgstr "गोपनीयता सूचना"
+
+msgid "Close"
+msgstr "बंद करें"

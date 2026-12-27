@@ -427,8 +427,49 @@ main {
 }
 
 footer { padding: 0 1.5rem 1.5rem; text-align: center; }
-footer a { font-size: 0.78rem; color: var(--text); }
-footer a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+footer button {
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+footer button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+#privacyDialog {
+  margin: auto;
+  width: min(720px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  overscroll-behavior: contain;
+  scroll-padding-top: 3.5rem;
+}
+/* overflow: a ::backdrop only honors overscroll-behavior as a scroll container */
+#privacyDialog::backdrop { background: rgba(0,0,0,0.5); overflow: hidden; overscroll-behavior: contain; }
+#privacyDialog form { position: sticky; top: 0; display: flex; justify-content: flex-end; padding: 0.6rem 0.6rem 0.4rem; background: var(--bg-card); }
+#privacyDialog .icon-btn { color: var(--text); }
+#privacyDialog article { padding: 0 1.5rem 1.5rem; overflow-wrap: break-word; }
+#privacyDialog h1 { font-size: 1.15rem; line-height: 1.3; }
+#privacyDialog h2 { font-size: 0.95rem; margin-top: 1.5rem; }
+#privacyDialog p, #privacyDialog ul, #privacyDialog table { margin-top: 0.6rem; }
+#privacyDialog ul { padding-left: 1.2rem; }
+#privacyDialog a { color: inherit; }
+/* phones: the table scrolls sideways on its own instead of squeezing */
+#privacyDialog table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.78rem; }
+#privacyDialog th, #privacyDialog td {
+  min-width: 9.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

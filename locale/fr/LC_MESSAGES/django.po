@@ -122,3 +122,6 @@ msgstr "Seules les premières pages de ce PDF ont été converties. Divisez-le e
 
 msgid "Privacy notice"
 msgstr "Avis de confidentialité"
+
+msgid "Close"
+msgstr "Fermer"

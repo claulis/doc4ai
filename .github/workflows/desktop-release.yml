@@ -98,6 +98,9 @@ jobs:
         timeout-minutes: 10
         run: |
           pip install playwright
+          # Lets smoke_test.py click inside the app. Only the registry works here:
+          # WebView2 ignores the environment variable when running as administrator.
+          reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v doc4ai.exe /d '--remote-debugging-port=9222' /f
           Start-Process -Wait desktop\dist\doc4ai-setup.exe '/VERYSILENT', '/SUPPRESSMSGBOXES'
           python desktop\smoke_test.py "$env:LOCALAPPDATA\Programs\doc4ai\doc4ai.exe"
 

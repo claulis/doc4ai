@@ -122,3 +122,6 @@ msgstr "仅转换了此 PDF 的前几页。请将其拆分为较小的文件（�
 
 msgid "Privacy notice"
 msgstr "隐私声明"
+
+msgid "Close"
+msgstr "关闭"

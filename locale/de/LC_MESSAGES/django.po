@@ -122,3 +122,6 @@ msgstr "Nur die ersten Seiten dieser PDF-Datei wurden konvertiert. Teilen Sie si
 
 msgid "Privacy notice"
 msgstr "Datenschutzhinweis"
+
+msgid "Close"
+msgstr "Schließen"

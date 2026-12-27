@@ -2,12 +2,12 @@
 
     python desktop/smoke_test.py path/to/doc4ai.exe
 
-Needs requirements-desktop.txt and playwright (no browser download: it drives
-the app's own window). Not covered: the "save as" dialog.
+Needs requirements-desktop.txt, playwright (no browser download: it drives the
+app's own window) and the app's window listening on port 9222, which
+desktop-release.yml turns on in the registry. Not covered: the "save as" dialog.
 """
 import base64
 import io
-import os
 import subprocess
 import sys
 import time
@@ -115,15 +115,20 @@ def _browser() -> list[str]:
     )
 
 
-def check_privacy_link() -> None:
-    """It must open in the browser: inside the app window, GitHub's page would
-    replace the app with no way back."""
+def check_privacy_popup() -> None:
+    """The notice opens over the app and closes. Its links must open in the
+    browser: inside the app window they would replace the app, with no way back."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         page = p.chromium.connect_over_cdp(f'http://127.0.0.1:{DEBUG_PORT}').contexts[0].pages[0]
-        _save(Image.open(io.BytesIO(page.screenshot(full_page=True))), 'smoke-test-app')
-        page.click('footer a')
-        _wait_for('privacy notice opened in the browser', _browser, timeout=30)
+        page.click('#privacyOpen')
+        page.wait_for_selector('#privacyDialog h1')
+        _save(Image.open(io.BytesIO(page.screenshot())), 'smoke-test-popup')
+        page.click('#privacyDialog a[href*="PRIVACY-NOTICE"]')
+        _wait_for('popup link opened in the browser', _browser, timeout=30)
+        page.click('#privacyDialog form button')
+        page.wait_for_selector('#privacyDialog', state='hidden')
+        print('ok: privacy popup opens and closes', flush=True)
 
 
 def _save(shot: Image.Image, name: str) -> None:
@@ -137,15 +142,12 @@ def _save(shot: Image.Image, name: str) -> None:
 
 
 def main(exe: str) -> None:
-    app = subprocess.Popen([exe], env={
-        **os.environ,
-        'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': f'--remote-debugging-port={DEBUG_PORT}',
-    })
+    app = subprocess.Popen([exe])
     try:
         _wait_for('window', _window)
         port = _wait_for('server, with the splash screen closed', _port)
         check(f'http://127.0.0.1:{port}')
-        check_privacy_link()
+        check_privacy_popup()
         if app.poll() is not None:
             sys.exit(f'FAIL: the app closed by itself (code {app.returncode})')
     finally:

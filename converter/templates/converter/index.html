@@ -155,9 +155,17 @@
 </main>
 
 <footer>
-  {# new tab: in the desktop app that means the browser, not the app window #}
-  <a href="https://github.com/claulis/doc4ai/blob/main/PRIVACY-NOTICE{% if CURRENT_LANGUAGE == 'pt-br' %}.pt-BR{% endif %}.md" target="_blank" rel="noopener noreferrer">{% trans "Privacy notice" %}</a>
+  <button type="button" id="privacyOpen" aria-haspopup="dialog">{% trans "Privacy notice" %}</button>
 </footer>
+
+<dialog id="privacyDialog" closedby="any" aria-label="{% trans 'Privacy notice' %}">
+  <form method="dialog">
+    <button class="icon-btn" aria-label="{% trans 'Close' %}">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </form>
+  <article lang="{{ notice_language }}">{{ privacy_notice }}</article>
+</dialog>
 
 {{ js_strings|json_script:"js-i18n" }}
 

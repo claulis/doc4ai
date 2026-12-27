@@ -64,6 +64,26 @@
     }
   });
 
+  /* ── aviso de privacidade ── */
+  var privacyDialog = document.getElementById('privacyDialog');
+  document.getElementById('privacyOpen').addEventListener('click', function () {
+    privacyDialog.showModal();
+  });
+
+  // Safari has no closedby="any" yet: close on a click that starts and ends
+  // outside, so selecting text and letting go outside doesn't close it.
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    var pressedOutside = false;
+    var outside = function (e) {
+      var r = privacyDialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    privacyDialog.addEventListener('pointerdown', function (e) { pressedOutside = outside(e); });
+    privacyDialog.addEventListener('click', function (e) {
+      if (e.target === privacyDialog && pressedOutside && outside(e)) privacyDialog.close();
+    });
+  }
+
   /* ── elementos ── */
   var dropzone = document.getElementById('dropzone');
   var fileInput = document.getElementById('fileInput');

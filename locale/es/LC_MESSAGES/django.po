@@ -122,3 +122,6 @@ msgstr "Solo se convirtieron las primeras páginas de este PDF. Divídelo en arc
 
 msgid "Privacy notice"
 msgstr "Aviso de privacidad"
+
+msgid "Close"
+msgstr "Cerrar"
