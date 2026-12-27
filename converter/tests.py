@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -247,3 +248,40 @@ class StaticFilesTests(SimpleTestCase):
             self.assertTrue(os.path.exists(
                 os.path.join(root, 'converter', 'js', os.path.basename(url) + '.gz')
             ))
+
+
+@override_settings(STORAGES={  # no need to run collectstatic before the tests
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class PrivacyNoticeTests(SimpleTestCase):
+    def _notice(self, language):
+        page = self.client.get('/', headers={'accept-language': language}).content.decode()
+        return page[page.index('<dialog'):page.index('</dialog>')]
+
+    def test_popup_has_the_notice_in_the_reader_language(self):
+        for language, heading in (
+            ('en', 'What data is processed and why'),
+            ('pt-br', 'Quais dados são tratados e por quê'),
+            ('de', 'What data is processed and why'),  # not translated: falls back to English
+        ):
+            with self.subTest(language):
+                notice = self._notice(language)
+                self.assertIn(heading, notice)
+                self.assertIn('<table>', notice)
+
+    def test_links_in_the_popup_work_and_never_replace_the_app(self):
+        # The desktop window has no back button: a link that isn't target=_blank
+        # would leave the user stuck on the other page.
+        for language in ('en', 'pt-br'):
+            with self.subTest(language):
+                notice = self._notice(language)
+                links = re.findall(r'<a [^>]*>', notice)
+                self.assertTrue(links)
+                for link in links:
+                    target = re.search(r'href="([^"]*)"', link)[1]
+                    if target.startswith('#'):
+                        self.assertIn(f'id="{target[1:]}"', notice)
+                    else:
+                        self.assertTrue(target.startswith('https://'), link)
+                        self.assertIn('target="_blank"', link)

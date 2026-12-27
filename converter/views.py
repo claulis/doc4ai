@@ -10,9 +10,13 @@ import traceback
 import uuid
 import zipfile
 from contextlib import contextmanager
+from functools import lru_cache
 from itertools import islice
 from pathlib import Path
 
+import markdown
+from markdown.extensions.tables import TableExtension
+from markdown.extensions.toc import TocExtension, slugify_unicode
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from converter import binary_locator
@@ -20,7 +24,8 @@ from django.conf import settings
 from django.core.files.storage import default_storage
 from django.http import JsonResponse
 from django.shortcuts import render
-from django.utils.translation import gettext as _
+from django.utils.safestring import mark_safe
+from django.utils.translation import get_language, gettext as _
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 from django_ratelimit.decorators import ratelimit
@@ -45,6 +50,20 @@ LANGUAGE_SWITCHER_OPTIONS = [
 # never needs updating when a new desktop build is published.
 DESKTOP_DOWNLOAD_URL = 'https://github.com/claulis/doc4ai/releases/latest/download/doc4ai-setup.exe'
 DESKTOP_RELEASE_URL = 'https://github.com/claulis/doc4ai/releases/latest'
+
+
+@lru_cache
+def _privacy_notice(filename):
+    """The notice file as HTML, so the popup can't drift from the document."""
+    html = markdown.markdown(
+        (settings.BASE_DIR / filename).read_text(encoding='utf-8'),
+        extensions=[TableExtension(), TocExtension(slugify=slugify_unicode)],
+    )
+    html = html.replace('href="./', 'href="https://github.com/claulis/doc4ai/blob/main/')
+    # New tab: in the desktop app that means the browser. Without it the page
+    # would replace the app, which has no back button.
+    html = html.replace('href="https:', 'target="_blank" rel="noopener noreferrer" href="https:')
+    return mark_safe(html)
 
 ALLOWED_EXTENSIONS = {
     '.pdf', '.docx', '.pptx', '.xlsx', '.xls',
@@ -375,7 +394,12 @@ def index(request):
         ),
         'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
+    notice_language = 'pt-BR' if get_language() == 'pt-br' else 'en'
     return render(request, 'converter/index.html', {
+        'notice_language': notice_language,
+        'privacy_notice': _privacy_notice(
+            'PRIVACY-NOTICE.pt-BR.md' if notice_language == 'pt-BR' else 'PRIVACY-NOTICE.md'
+        ),
         'language_options': LANGUAGE_SWITCHER_OPTIONS,
         'js_strings': js_strings,
         'desktop_download_url': DESKTOP_DOWNLOAD_URL,

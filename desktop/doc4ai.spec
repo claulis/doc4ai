@@ -108,6 +108,8 @@ datas = [
     (os.path.join(ROOT, 'staticfiles'), 'staticfiles'),
     (os.path.join(ROOT, 'locale'), 'locale'),
     (os.path.join(ROOT, 'converter', 'templates'), 'converter/templates'),
+    (os.path.join(ROOT, 'PRIVACY-NOTICE.md'), '.'),
+    (os.path.join(ROOT, 'PRIVACY-NOTICE.pt-BR.md'), '.'),
 ]
 # markitdown's MIME-sniffing dependency (magika) ships pretrained ONNX
 # models as package data — PyInstaller's static import analysis only sees

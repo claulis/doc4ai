@@ -105,7 +105,7 @@ retained.
 
 The web and desktop builds also include, among others: Django (BSD
 3-Clause), Pillow (HPND/MIT-CMU-style), gunicorn (MIT), whitenoise (MIT),
-django-ratelimit (BSD), waitress (ZPL), pywebview (BSD), and the
+django-ratelimit (BSD), Python-Markdown (BSD 3-Clause), waitress (ZPL), pywebview (BSD), and the
 dependencies pulled in transitively by `markitdown[...]` (e.g. magika,
 onnxruntime, numpy, pdfminer.six, python-docx, python-pptx, openpyxl),
 each under its own permissive license.

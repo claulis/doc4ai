@@ -119,3 +119,9 @@ msgstr "当前转换任务过多。请等待一分钟后重试。"
 
 msgid "Only the first pages of this PDF were converted. Split it into smaller files (up to 5 pages each) to convert the rest."
 msgstr "仅转换了此 PDF 的前几页。请将其拆分为较小的文件（每个最多 5 页）以转换其余部分。"
+
+msgid "Privacy notice"
+msgstr "隐私声明"
+
+msgid "Close"
+msgstr "关闭"
