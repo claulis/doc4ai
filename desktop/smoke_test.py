@@ -2,11 +2,12 @@
 
     python desktop/smoke_test.py path/to/doc4ai.exe
 
-Needs only what requirements-desktop.txt already installs. Not covered: the
-"save as" dialog, which needs someone to click it.
+Needs requirements-desktop.txt and playwright (no browser download: it drives
+the app's own window). Not covered: the "save as" dialog.
 """
 import base64
 import io
+import os
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFont, ImageGrab
 
 TEXT = 'HELLO WORLD'
+DEBUG_PORT = 9222
 WINDOW_TITLE = 'doc4ai — Document to Markdown Converter'  # same as launcher.py
 
 
@@ -82,16 +84,20 @@ def _wait_for(what: str, probe, timeout: float = 90):
     sys.exit(f'FAIL: {what} not found after {timeout} s')
 
 
+def _powershell(command: str) -> list[str]:
+    return subprocess.run(
+        ['powershell', '-NoProfile', '-Command', command], capture_output=True, text=True,
+    ).stdout.split()
+
+
 def _port() -> str | None:
     """The app picks a free port on each start, so ask Windows which one. The
     splash screen listens on a port of its own until it closes: wait for that
     instead of talking to it, which would confuse it."""
-    ports = subprocess.run(
-        ['powershell', '-NoProfile', '-Command',
-         'Get-NetTCPConnection -State Listen -OwningProcess (Get-Process doc4ai).Id'
-         ' | Select-Object -ExpandProperty LocalPort'],
-        capture_output=True, text=True,
-    ).stdout.split()
+    ports = _powershell(
+        'Get-NetTCPConnection -State Listen -OwningProcess (Get-Process doc4ai).Id'
+        ' | Select-Object -ExpandProperty LocalPort'
+    )
     return ports[0] if len(ports) == 1 else None
 
 
@@ -101,27 +107,49 @@ def _window() -> bool:
     return bool(user32.IsWindowVisible(user32.FindWindowW(None, WINDOW_TITLE)))
 
 
-def _screenshot() -> None:
-    shot = ImageGrab.grab()
-    shot.save('smoke-test.png')
+def _browser() -> list[str]:
+    return _powershell(
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -ne 'powershell.exe'"
+        " -and $_.CommandLine -like '*/blob/main/PRIVACY-NOTICE*' }"
+        ' | Select-Object -ExpandProperty Name'
+    )
+
+
+def check_privacy_link() -> None:
+    """It must open in the browser: inside the app window, GitHub's page would
+    replace the app with no way back."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        page = p.chromium.connect_over_cdp(f'http://127.0.0.1:{DEBUG_PORT}').contexts[0].pages[0]
+        _save(Image.open(io.BytesIO(page.screenshot(full_page=True))), 'smoke-test-app')
+        page.click('footer a')
+        _wait_for('privacy notice opened in the browser', _browser, timeout=30)
+
+
+def _save(shot: Image.Image, name: str) -> None:
+    shot.save(f'{name}.png')
     # Also in the log, for whoever can read it but not download artifacts.
     shot.thumbnail((900, 900))
     buf = io.BytesIO()
     shot.convert('RGB').save(buf, 'JPEG', quality=70)
-    print('::group::screenshot (base64 JPEG)')
+    print(f'::group::{name} (base64 JPEG)')
     print(base64.encodebytes(buf.getvalue()).decode() + '::endgroup::', flush=True)
 
 
 def main(exe: str) -> None:
-    app = subprocess.Popen([exe])
+    app = subprocess.Popen([exe], env={
+        **os.environ,
+        'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': f'--remote-debugging-port={DEBUG_PORT}',
+    })
     try:
         _wait_for('window', _window)
         port = _wait_for('server, with the splash screen closed', _port)
         check(f'http://127.0.0.1:{port}')
+        check_privacy_link()
         if app.poll() is not None:
             sys.exit(f'FAIL: the app closed by itself (code {app.returncode})')
     finally:
-        _screenshot()
+        _save(ImageGrab.grab(), 'smoke-test-screen')
         app.kill()
 
 
