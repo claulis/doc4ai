@@ -125,3 +125,9 @@ msgstr "गोपनीयता सूचना"
 
 msgid "Close"
 msgstr "बंद करें"
+
+msgid "About {percent}% fewer tokens in Claude"
+msgstr "Claude में लगभग {percent}% कम टोकन"
+
+msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
+msgstr "अनुमान: PDF लगभग {pdf} टोकन लेगी; .md लगभग {md}। चार्ट और चित्र .md में शामिल नहीं हैं।"

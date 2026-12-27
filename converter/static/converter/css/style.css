@@ -414,6 +414,14 @@ main {
   line-height: 1.5;
 }
 
+.tokens-saved {
+  padding: 0.75rem 1rem;
+  background: var(--dropzone-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tokens-saved strong { display: block; font-size: 0.95rem; color: var(--text); }
+
 .success .result-title { color: var(--success); }
 .error .result-title { color: var(--error); }
 

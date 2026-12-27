@@ -225,6 +225,76 @@ class PartialPdfTests(SimpleTestCase):
         self.assertEqual(result['error'], 'no_content')
 
 
+def _text_pdf(pages):
+    """A PDF with a real text layer, which Pillow can't make."""
+    line = b'BT /F 12 Tf 50 700 Td (Hello world, this page has a text layer) Tj ET'
+    kids = b' '.join(b'%d 0 R' % n for n in range(4, 4 + pages))
+    objects = [
+        b'<</Type/Catalog/Pages 2 0 R>>',
+        b'<</Type/Pages/MediaBox[0 0 595 842]/Resources<</Font<</F<</Type/Font/Subtype/Type1'
+        b'/BaseFont/Helvetica>>>>>>/Count %d/Kids[%s]>>' % (pages, kids),
+        b'<</Length %d>>stream\n%s\nendstream' % (len(line), line),
+    ] + [b'<</Type/Page/Parent 2 0 R/Contents 3 0 R>>'] * pages
+    pdf, offsets = b'%PDF-1.4\n', []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf += b'%d 0 obj%s endobj\n' % (number, body)
+    size = len(objects) + 1
+    rows = b''.join(b'%010d 00000 n \n' % offset for offset in offsets)
+    return pdf + b'xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % (
+        size, rows, size, len(pdf))
+
+
+class TokenEstimateTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _convert(self, name, data):
+        return self.client.post('/convert/', {'document': SimpleUploadedFile(name, data)}).json()
+
+    def _convert_scan(self, pages, text):
+        pdf = io.BytesIO()
+        page = Image.new('L', (100, 100), 255)
+        page.save(pdf, 'PDF', save_all=True, append_images=[page] * (pages - 1))
+        with mock.patch.object(views, '_tesseract_ocr', return_value=(text, False)):
+            return self._convert('scan.pdf', pdf.getvalue())
+
+    def test_pdf_with_text_saves_the_image_of_each_page(self):
+        result = self._convert('a.pdf', _text_pdf(3))
+        self.assertEqual(result['content'].count('Hello world'), 3)
+        tokens = result['tokens']
+        self.assertEqual(tokens['pdf'] - tokens['md'], 3 * 1568)
+        self.assertAlmostEqual(tokens['md'], len(result['content']) / 2.7, delta=1)
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_scan_has_no_text_to_charge_besides_the_image(self):
+        self.assertEqual(self._convert_scan(1, 'a' * 270)['tokens'], {'pdf': 1568, 'md': 100})
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_no_estimate_when_the_md_is_not_clearly_smaller(self):
+        self.assertIsNone(self._convert_scan(1, 'a' * 4000)['tokens'])
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_no_estimate_for_a_partial_conversion(self):
+        # The pages left out would count as savings.
+        result = self._convert_scan(views._PDF_OCR_MAX_PAGES + 1, 'text')
+        self.assertIs(result['partial'], True)
+        self.assertIsNone(result['tokens'])
+
+    def test_no_estimate_past_the_pages_claude_reads_as_images(self):
+        self.assertIsNotNone(self._convert('a.pdf', _text_pdf(100))['tokens'])
+        self.assertIsNone(self._convert('a.pdf', _text_pdf(101))['tokens'])
+
+    def test_no_estimate_for_other_formats(self):
+        self.assertIsNone(self._convert('a.txt', b'Hello world')['tokens'])
+
+    def test_a_pdf_that_cannot_be_counted_does_not_break_the_conversion(self):
+        with tempfile.NamedTemporaryFile(suffix='.pdf') as broken:
+            broken.write(b'%PDF-1.4 broken')
+            broken.flush()
+            self.assertIsNone(views._token_estimate(broken.name, 'text', scanned=False))
+
+
 class ZipTests(SimpleTestCase):
     def test_result_names_the_uploaded_file_not_the_server_path(self):
         cache.clear()

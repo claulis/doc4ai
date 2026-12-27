@@ -125,3 +125,9 @@ msgstr "Avis de confidentialité"
 
 msgid "Close"
 msgstr "Fermer"
+
+msgid "About {percent}% fewer tokens in Claude"
+msgstr "Environ {percent} % de jetons en moins dans Claude"
+
+msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
+msgstr "Estimation : le PDF utiliserait environ {pdf} jetons ; le .md, environ {md}. Les graphiques et les images ne figurent pas dans le .md."

@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import shutil
@@ -363,6 +364,33 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
     return '\n\n'.join(texts), ran_out_of_time or over_limit
 
 
+# Claude reads each page of a PDF as text plus an image of up to 1,568 tokens
+# (platform.claude.com/docs/en/build-with-claude/pdf-support), and its chat app
+# drops the images past 100 pages.
+_PAGE_IMAGE_TOKENS = 1568
+_PAGE_IMAGES_MAX_PAGES = 100
+
+
+def _token_estimate(pdf_path: str, content: str, scanned: bool) -> dict | None:
+    """Tokens the PDF and its .md would use in Claude, or None when there is no
+    clear saving to show."""
+    try:
+        from pdfminer.pdfpage import PDFPage  # comes with markitdown[pdf]
+        with open(pdf_path, 'rb') as f:
+            pages = sum(1 for _page in islice(PDFPage.get_pages(f), _PAGE_IMAGES_MAX_PAGES + 1))
+    except Exception:
+        return None  # only an extra: never fail a conversion that worked
+    if pages > _PAGE_IMAGES_MAX_PAGES:
+        return None
+    # ponytail: rule of thumb, only a real tokenizer beats it. Anthropic's glossary
+    # gives 3.5 characters per token, and 30% more tokens on Claude 4.7 and later.
+    # Bytes instead of characters, so Chinese and Hindi aren't underestimated.
+    md = math.ceil(len(content.encode()) / 2.7)
+    pdf = pages * _PAGE_IMAGE_TOKENS + (0 if scanned else md)
+    # Under 10% is within the error of the estimate.
+    return {'pdf': pdf, 'md': md} if md <= 0.9 * pdf else None
+
+
 def _safe_stem(name: str) -> str:
     stem = Path(name).stem
     stem = re.sub(r'[^\w\-. ]', '_', stem)
@@ -391,6 +419,11 @@ def index(request):
             'This document took too long to process (it may have several pages or '
             'large scanned images). Try uploading fewer pages at a time, or a '
             'lower-resolution scan.'
+        ),
+        'tokensSaved': _('About {percent}% fewer tokens in Claude'),
+        'tokensDetail': _(
+            'Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. '
+            'Charts and images are not in the .md.'
         ),
         'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
@@ -436,6 +469,7 @@ def convert(request):
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
     incomplete = False
+    tokens = None
     try:
         if ext in _ZIP_LIKE and not _zip_safe(full_path):
             return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
@@ -457,9 +491,13 @@ def convert(request):
                     full_path, stream_info=StreamInfo(local_path=file.name),
                 )
                 content = result.text_content
-            if ext == '.pdf' and not content.strip():
-                with _slot(_OCR_SLOT):
-                    content, incomplete = _pdf_ocr(full_path)
+            if ext == '.pdf':
+                scanned = not content.strip()
+                if scanned:
+                    with _slot(_OCR_SLOT):
+                        content, incomplete = _pdf_ocr(full_path)
+                if not incomplete:  # missing pages would count as savings
+                    tokens = _token_estimate(full_path, content, scanned)
     except _Busy:
         return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:
@@ -480,4 +518,5 @@ def convert(request):
         'content': content,
         'filename': out_name,
         'partial': incomplete,
+        'tokens': tokens,
     })

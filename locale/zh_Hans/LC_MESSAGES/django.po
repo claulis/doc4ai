@@ -125,3 +125,9 @@ msgstr "隐私声明"
 
 msgid "Close"
 msgstr "关闭"
+
+msgid "About {percent}% fewer tokens in Claude"
+msgstr "在 Claude 中约减少 {percent}% 的 token"
+
+msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
+msgstr "估算：PDF 约使用 {pdf} 个 token，.md 约 {md} 个。.md 中不包含图表和图片。"

@@ -98,6 +98,9 @@
   var successState = document.getElementById('successState');
   var successMessage = document.getElementById('successMessage');
   var partialMessage = document.getElementById('partialMessage');
+  var tokensMessage = document.getElementById('tokensMessage');
+  var tokensSaved = document.getElementById('tokensSaved');
+  var tokensDetail = document.getElementById('tokensDetail');
   var errorState = document.getElementById('errorState');
   var errorMessage = document.getElementById('errorMessage');
   var downloadBtn = document.getElementById('downloadBtn');
@@ -241,7 +244,7 @@
         if (xhr.status >= 200 && xhr.status < 300 && resp.success) {
           mdContent = resp.content;
           mdFilename = resp.filename || 'documento.md';
-          showSuccess(resp.partial);
+          showSuccess(resp.partial, resp.tokens);
         } else {
           showError(resp.error);
         }
@@ -257,13 +260,24 @@
   }
 
   /* ── resultado ── */
-  function showSuccess(partial) {
+  function roundTokens(n) {
+    return (Math.max(1, Math.round(n / 100)) * 100).toLocaleString(html.lang);
+  }
+
+  function showSuccess(partial, tokens) {
     clearInterval(countdownTimer);
     progressSection.classList.remove('visible');
     resultSection.classList.add('visible');
     successState.hidden = false;
     successMessage.hidden = !!partial;
     partialMessage.hidden = !partial;
+    tokensMessage.hidden = !tokens;
+    if (tokens) {
+      tokensSaved.textContent = I18N.tokensSaved
+        .replace('{percent}', Math.round((1 - tokens.md / tokens.pdf) * 100));
+      tokensDetail.textContent = I18N.tokensDetail
+        .replace('{pdf}', roundTokens(tokens.pdf)).replace('{md}', roundTokens(tokens.md));
+    }
     errorState.hidden = true;
   }
 
