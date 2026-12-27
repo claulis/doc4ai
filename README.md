@@ -54,7 +54,7 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 ## Advantages
 
 - **Token savings:** Markdown strips the redundant markup of `.docx`/`.pdf`/`.html`, reducing cost and increasing the accuracy of LLM prompts.
-- **Privacy by default:** all conversion and OCR run locally, on the server itself (or on your own machine, in the desktop version) — no file is ever sent to an external AI or cloud service.
+- **Privacy by default:** all conversion and OCR run locally, on the server itself (or on your own machine, in the desktop version) — no file is sent to an external AI, OCR, or transcription service. The website is hosted by Render, outside Brazil.
 - **Light enough to run on a free-tier instance:** an optimized OCR pipeline (image downscaling, time budget, page-by-page processing) keeps everything within 512 MB of RAM.
 - **Resilient to bad documents:** byte-signature validation, zip-bomb protection, and size limits keep a malformed file from crashing the process.
 - **Same codebase, three ways to run:** web (Docker/Render), desktop (Windows, offline), and local development — with no logic forked between them.
