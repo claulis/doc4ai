@@ -77,6 +77,15 @@ jobs:
           Get-Content SHA256SUMS.txt
           Pop-Location
 
+      # Last gate before publishing: install it like a user would and convert
+      # real files. A failure here stops the attestation and the release.
+      - name: Install and test the app
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          Start-Process -Wait desktop\dist\doc4ai-setup.exe '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          python desktop\smoke_test.py "$env:LOCALAPPDATA\Programs\doc4ai\doc4ai.exe"
+
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -84,12 +93,19 @@ jobs:
             desktop/dist/doc4ai-portable.zip
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}  # a failed test leaves the build to inspect
         with:
           name: doc4ai-desktop
           path: |
             desktop/dist/doc4ai-setup.exe
             desktop/dist/doc4ai-portable.zip
             desktop/dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: smoke-test-screenshot
+          path: smoke-test.png
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
