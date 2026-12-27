@@ -10,9 +10,12 @@ conversão, tudo offline. Distribuído como instalador por usuário
 1. Atualize `desktop/VERSION` (ex.: `1.2.0`) e faça commit.
 2. `git tag desktop-v1.2.0 && git push origin desktop-v1.2.0`
 3. O workflow [`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)
-   compila tudo no GitHub Actions e cria a release com `doc4ai-setup.exe`,
+   compila tudo no GitHub Actions, instala o app e converte arquivos reais
+   com ele (`desktop/smoke_test.py`; se falhar, nada é publicado) e cria a
+   release com `doc4ai-setup.exe`,
    `doc4ai-portable.zip`, `SHA256SUMS.txt` e atestado de origem do build.
-4. Depois de publicar, siga o [checklist anti-falso-positivo](#checklist-por-release).
+4. O teste automático não clica na janela de salvar o `.md`: confira à mão.
+5. Depois de publicar, siga o [checklist anti-falso-positivo](#checklist-por-release).
 
 ## Rebuild local
 
