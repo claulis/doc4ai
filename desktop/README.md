@@ -8,7 +8,10 @@ conversão, tudo offline. Distribuído como instalador por usuário
 ## Publicar uma versão (recomendado: via CI)
 
 1. Atualize `desktop/VERSION` (ex.: `1.2.0`) e faça commit.
-2. `git tag desktop-v1.2.0 && git push origin desktop-v1.2.0`
+2. No GitHub (funciona no navegador do celular): **Actions → Desktop release →
+   Run workflow**, no branch `main`, com **Publicar a release** marcado. A tag
+   é criada no final. Pelo terminal também dá:
+   `git tag desktop-v1.2.0 && git push origin desktop-v1.2.0`
 3. O workflow [`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)
    compila tudo no GitHub Actions, instala o app e converte arquivos reais
    com ele (`desktop/smoke_test.py`; se falhar, nada é publicado) e cria a
