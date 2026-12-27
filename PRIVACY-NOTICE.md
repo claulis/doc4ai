@@ -7,13 +7,12 @@ in accordance with the Brazilian General Data Protection Law (Law No.
 13,709/2018 – LGPD) and, for users in the European Union, the General Data
 Protection Regulation (GDPR).
 
-## Who is responsible (controller)
+## Contact
 
-- **Controller:** Claudio Ulisse ([github.com/claulis](https://github.com/claulis))
-- **Contact:** [open an issue](https://github.com/claulis/doc4ai/issues) in the
-  project's GitHub repository. Issues are public: say only that you have a
-  privacy request, without personal data or files, and we will arrange a
-  private way to continue.
+[Open an issue](https://github.com/claulis/doc4ai/issues) in the project's
+GitHub repository. Issues are public: say only that you have a privacy
+request, without personal data or files, and we will arrange a private way to
+continue.
 
 ## Summary
 

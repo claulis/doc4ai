@@ -7,13 +7,12 @@ de acordo com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 �
 LGPD) e, para usuários na União Europeia, com o Regulamento Geral sobre a
 Proteção de Dados (GDPR).
 
-## Quem é o responsável (controlador)
+## Contato
 
-- **Controlador:** Claudio Ulisse ([github.com/claulis](https://github.com/claulis))
-- **Contato:** [abra uma issue](https://github.com/claulis/doc4ai/issues) no
-  repositório do projeto no GitHub. As issues são públicas: diga apenas que
-  você tem um pedido sobre privacidade, sem dados pessoais nem arquivos, e
-  combinaremos uma forma privada de continuar.
+[Abra uma issue](https://github.com/claulis/doc4ai/issues) no repositório do
+projeto no GitHub. As issues são públicas: diga apenas que você tem um pedido
+sobre privacidade, sem dados pessoais nem arquivos, e combinaremos uma forma
+privada de continuar.
 
 ## Resumo
 

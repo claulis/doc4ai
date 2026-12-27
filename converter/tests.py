@@ -261,9 +261,9 @@ class PrivacyNoticeTests(SimpleTestCase):
 
     def test_popup_has_the_notice_in_the_reader_language(self):
         for language, heading in (
-            ('en', 'Who is responsible (controller)'),
-            ('pt-br', 'Quem é o responsável (controlador)'),
-            ('de', 'Who is responsible (controller)'),  # not translated: falls back to English
+            ('en', 'What data is processed and why'),
+            ('pt-br', 'Quais dados são tratados e por quê'),
+            ('de', 'What data is processed and why'),  # not translated: falls back to English
         ):
             with self.subTest(language):
                 notice = self._notice(language)
