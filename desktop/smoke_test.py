@@ -5,6 +5,7 @@
 Needs only what requirements-desktop.txt already installs. Not covered: the
 "save as" dialog, which needs someone to click it.
 """
+import base64
 import io
 import subprocess
 import sys
@@ -81,14 +82,17 @@ def _wait_for(what: str, probe, timeout: float = 90):
     sys.exit(f'FAIL: {what} not found after {timeout} s')
 
 
-def _port() -> str:
-    """The app picks a free port on each start, so ask Windows which one."""
-    return subprocess.run(
+def _port() -> str | None:
+    """The app picks a free port on each start, so ask Windows which one. The
+    splash screen listens on a port of its own until it closes: wait for that
+    instead of talking to it, which would confuse it."""
+    ports = subprocess.run(
         ['powershell', '-NoProfile', '-Command',
          'Get-NetTCPConnection -State Listen -OwningProcess (Get-Process doc4ai).Id'
-         ' | Select-Object -First 1 -ExpandProperty LocalPort'],
+         ' | Select-Object -ExpandProperty LocalPort'],
         capture_output=True, text=True,
-    ).stdout.strip()
+    ).stdout.split()
+    return ports[0] if len(ports) == 1 else None
 
 
 def _window() -> bool:
@@ -97,16 +101,27 @@ def _window() -> bool:
     return bool(user32.IsWindowVisible(user32.FindWindowW(None, WINDOW_TITLE)))
 
 
+def _screenshot() -> None:
+    shot = ImageGrab.grab()
+    shot.save('smoke-test.png')
+    # Also in the log, for whoever can read it but not download artifacts.
+    shot.thumbnail((900, 900))
+    buf = io.BytesIO()
+    shot.convert('RGB').save(buf, 'JPEG', quality=70)
+    print('::group::screenshot (base64 JPEG)')
+    print(base64.encodebytes(buf.getvalue()).decode() + '::endgroup::', flush=True)
+
+
 def main(exe: str) -> None:
     app = subprocess.Popen([exe])
     try:
-        port = _wait_for('server', _port)
         _wait_for('window', _window)
+        port = _wait_for('server, with the splash screen closed', _port)
         check(f'http://127.0.0.1:{port}')
         if app.poll() is not None:
             sys.exit(f'FAIL: the app closed by itself (code {app.returncode})')
     finally:
-        ImageGrab.grab().save('smoke-test.png')
+        _screenshot()
         app.kill()
 
 

@@ -93,14 +93,19 @@ jobs:
             desktop/dist/doc4ai-portable.zip
 
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}  # a failed test leaves the build and screenshot to inspect
+        if: ${{ !cancelled() }}  # a failed test leaves the build to inspect
         with:
           name: doc4ai-desktop
           path: |
             desktop/dist/doc4ai-setup.exe
             desktop/dist/doc4ai-portable.zip
             desktop/dist/SHA256SUMS.txt
-            smoke-test.png
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: smoke-test-screenshot
+          path: smoke-test.png
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
