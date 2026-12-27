@@ -1,5 +1,7 @@
 import importlib.util
 import io
+import json
+import math
 import os
 import re
 import sys
@@ -15,7 +17,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, override_settings
 from PIL import Image
 
-from converter import views
+from converter import token_estimate, views
 
 
 class UnsupportedFormatTests(SimpleTestCase):
@@ -223,6 +225,116 @@ class PartialPdfTests(SimpleTestCase):
     def test_long_scan_without_any_text_is_still_an_error(self):
         result = self._convert_scan(views._PDF_OCR_MAX_PAGES + 1, ('', False))
         self.assertEqual(result['error'], 'no_content')
+
+
+def _text_pdf(pages):
+    """A PDF with a real text layer, which Pillow can't make."""
+    line = b'BT /F 12 Tf 50 700 Td (Hello world, this page has a text layer) Tj ET'
+    kids = b' '.join(b'%d 0 R' % n for n in range(4, 4 + pages))
+    objects = [
+        b'<</Type/Catalog/Pages 2 0 R>>',
+        b'<</Type/Pages/MediaBox[0 0 595 842]/Resources<</Font<</F<</Type/Font/Subtype/Type1'
+        b'/BaseFont/Helvetica>>>>>>/Count %d/Kids[%s]>>' % (pages, kids),
+        b'<</Length %d>>stream\n%s\nendstream' % (len(line), line),
+    ] + [b'<</Type/Page/Parent 2 0 R/Contents 3 0 R>>'] * pages
+    pdf, offsets = b'%PDF-1.4\n', []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf += b'%d 0 obj%s endobj\n' % (number, body)
+    size = len(objects) + 1
+    rows = b''.join(b'%010d 00000 n \n' % offset for offset in offsets)
+    return pdf + b'xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % (
+        size, rows, size, len(pdf))
+
+
+class TokenEstimateTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _convert(self, name, data):
+        result = self.client.post('/convert/', {'document': SimpleUploadedFile(name, data)}).json()
+        if result['tokens'] is not None:
+            result['tokens'] = {
+                row['ai']: (row['original'], row['md'], row['up_to']) for row in result['tokens']
+            }
+        return result
+
+    def _convert_images(self, name, size, text, pages=1):
+        data = io.BytesIO()
+        page = Image.new('L', size, 255)
+        more = {'save_all': True, 'append_images': [page] * (pages - 1)} if name.endswith('.pdf') else {}
+        page.save(data, os.path.splitext(name)[1][1:].upper(), **more)
+        with mock.patch.object(views, '_tesseract_ocr', return_value=(text, False)):
+            return self._convert(name, data.getvalue())
+
+    def test_pdf_with_text_by_model(self):
+        result = self._convert('a.pdf', _text_pdf(3))
+        self.assertEqual(result['content'].count('Hello world'), 3)
+        size = len(result['content'])
+        md = {ratio: math.ceil(size / ratio) for ratio in (2.7, 4.1, 3.8)}
+        self.assertEqual(result['tokens'], {
+            'Claude': (3 * 1568 + md[2.7], md[2.7], False),
+            'GPT-6': (3 * 3000 + md[4.1], md[4.1], True),
+            'Gemini Carbon, Neon, Hydrogen': (3 * 560 + md[3.8], md[3.8], False),
+            'Gemini Helium, Gemini 3': (3 * 560, md[3.8], False),  # the text is free
+        })
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_scan_has_no_text_to_charge_besides_the_image(self):
+        # Dense text, so some models spend more on the .md: that must show too.
+        self.assertEqual(self._convert_images('a.pdf', (100, 100), 'a' * 4104)['tokens'], {
+            'Claude': (1568, 1520, False),
+            'GPT-6': (3000, 1001, True),
+            'Gemini Carbon, Neon, Hydrogen': (560, 1080, False),
+            'Gemini Helium, Gemini 3': (560, 1080, False),
+        })
+
+    def test_photo_depends_on_its_size(self):
+        self.assertEqual(self._convert_images('a.png', (1024, 1024), 'a' * 270)['tokens'], {
+            'Claude': (37 * 37, 100, False), 'GPT-6': (1229, 66, True), 'Gemini': (1120, 72, False),
+        })
+        # Bigger photos are scaled down first: the example in Anthropic's docs is 2576x1449.
+        for size in ((2576, 1449), (5152, 2898), (3000, 3000)):
+            tokens = self._convert_images('a.png', size, 'text')['tokens']
+            self.assertEqual((tokens['Claude'][0], tokens['GPT-6'][0]), (4784, 3000), size)
+
+    def test_html_is_charged_with_its_markup(self):
+        html = b'<html><body>' + b'<div class="some-long-class"><p>Hi</p></div>' * 50 + b'</body></html>'
+        result = self._convert('a.html', html)
+        self.assertEqual(result['tokens']['Claude'][:2], (
+            math.ceil(len(html) / 2.7), math.ceil(len(result['content']) / 2.7)))
+        self.assertEqual(set(result['tokens']), {'Claude', 'GPT-6', 'Gemini'})
+
+    def test_csv_spends_more_as_markdown(self):
+        tokens = self._convert('a.csv', b'name,grade\n' + b'Ana,9\n' * 50)['tokens']
+        self.assertEqual(set(tokens), {'Claude', 'Gemini'})  # OpenAI summarizes spreadsheets
+        self.assertGreater(tokens['Claude'][1], tokens['Claude'][0])
+
+    @skipUnless(os.path.exists(views._PDFTOPPM), 'needs poppler')
+    def test_no_estimate_for_a_partial_conversion(self):
+        # The pages left out would count as savings.
+        result = self._convert_images('a.pdf', (100, 100), 'text', pages=views._PDF_OCR_MAX_PAGES + 1)
+        self.assertIs(result['partial'], True)
+        self.assertIsNone(result['tokens'])
+
+    def test_no_estimate_past_the_pages_claude_reads_as_images(self):
+        self.assertIsNotNone(self._convert('a.pdf', _text_pdf(100))['tokens'])
+        self.assertIsNone(self._convert('a.pdf', _text_pdf(101))['tokens'])
+
+    def test_no_estimate_when_there_is_nothing_to_compare(self):
+        self.assertIsNone(self._convert('a.txt', b'Hello world')['tokens'])
+        self.assertIsNone(self._convert('a.htm', b'Hello world, plain text only.')['tokens'])
+
+    def test_a_file_that_cannot_be_read_does_not_break_the_conversion(self):
+        with tempfile.NamedTemporaryFile(suffix='.pdf') as broken:
+            broken.write(b'%PDF-1.4 broken')
+            broken.flush()
+            self.assertIsNone(token_estimate.estimate(broken.name, '.pdf', 'text'))
+
+    def test_the_page_gets_the_same_rules_for_the_estimate_before_converting(self):
+        page = self.client.get('/').content.decode()
+        rules = re.search(r'<script id="pdf-rules" type="application/json">(.+?)</script>', page)
+        self.assertEqual(json.loads(rules.group(1)), {'maxPages': 100, 'models': token_estimate.PDF_MODELS})
 
 
 class ZipTests(SimpleTestCase):

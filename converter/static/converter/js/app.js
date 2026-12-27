@@ -98,6 +98,10 @@
   var successState = document.getElementById('successState');
   var successMessage = document.getElementById('successMessage');
   var partialMessage = document.getElementById('partialMessage');
+  var tokensPreview = document.getElementById('tokensPreview');
+  var tokensPreviewTitle = document.getElementById('tokensPreviewTitle');
+  var tokensResult = document.getElementById('tokensResult');
+  var tokensPdfNote = document.getElementById('tokensPdfNote');
   var errorState = document.getElementById('errorState');
   var errorMessage = document.getElementById('errorMessage');
   var downloadBtn = document.getElementById('downloadBtn');
@@ -142,6 +146,89 @@
     return I18N.minutesFormat.replace('%s', m);
   }
 
+  /* ── estimativa de tokens ── */
+  var PDF_RULES = JSON.parse(document.getElementById('pdf-rules').textContent);
+
+  function isPdf(file) { return /\.pdf$/i.test(file.name); }
+
+  function inflate(bytes) {
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new Response(stream).text();
+  }
+
+  // Counted here, not on the server: the file only leaves the device on "Convert".
+  // ponytail: regexes instead of a PDF parser. Resolves to 0 when it can't tell
+  // (encrypted or unusual files), and then no preview is shown.
+  async function countPages(file) {
+    var bytes = new Uint8Array(await file.arrayBuffer());
+    var text = new TextDecoder('latin1').decode(bytes);  // one character per byte
+    var parts = [text];
+    // Since PDF 1.5 the page objects may sit inside compressed streams.
+    for (var m of text.matchAll(/<<([^>]*\/ObjStm[^>]*)>>\s*stream\r?\n/g)) {
+      var start = m.index + m[0].length;
+      var length = /\/Length\s+(\d+)(?!\d|\s+\d+\s+R)/.exec(m[1]);
+      var end = length ? start + Number(length[1]) : text.indexOf('endstream', start);
+      if (!length && text[end - 1] === '\n') end -= text[end - 2] === '\r' ? 2 : 1;
+      parts.push(await inflate(bytes.subarray(start, end)));
+    }
+    var pages = 0;
+    var counts = [];
+    parts.forEach(function (part) {
+      pages += (part.match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+      for (var c of part.matchAll(/\/Count\s+(\d+)/g)) counts.push(Number(c[1]));
+    });
+    // An edited PDF keeps old copies of its pages; the page tree has the real total.
+    return Math.max.apply(null, [0].concat(counts.filter(function (n) { return n <= pages; })));
+  }
+
+  function roundTokens(n) {
+    var step = n < 1000 ? 10 : 100;
+    return (Math.max(1, Math.round(n / step)) * step).toLocaleString(html.lang);
+  }
+
+  function fillTokens(box, rows) {  // rows of [AI, verdict, numbers?]
+    var body = box.querySelector('tbody');
+    body.textContent = '';
+    rows.forEach(function (row) {
+      var tr = body.insertRow();
+      var th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = row[0];
+      if (row[2]) th.appendChild(document.createElement('small')).textContent = row[2];
+      tr.appendChild(th);
+      tr.insertCell().textContent = row[1];
+    });
+    box.hidden = false;
+  }
+
+  function previewTokens(file) {
+    tokensPreview.hidden = true;
+    if (!isPdf(file)) return;
+    countPages(file).catch(function () { return 0; }).then(function (pages) {
+      if (file !== selectedFile || !pages || pages > PDF_RULES.maxPages) return;
+      tokensPreviewTitle.textContent = I18N.tokensPdfTitle.replace('{pages}', pages);
+      fillTokens(tokensPreview, PDF_RULES.models.map(function (m) {
+        // The .md drops the image of each page; the text costs the same in both.
+        return [m.ai, m.text
+          ? I18N.tokensUpTo.replace('{tokens}', roundTokens(pages * m.image))
+          : I18N.tokensMaybeMore];
+      }));
+    });
+  }
+
+  function tokensRow(t) {
+    var original = roundTokens(t.original);
+    var percent = Math.round((1 - t.md / t.original) * 100);
+    var verdict = I18N.tokensSame;
+    if (percent >= 10) verdict = t.up_to ? I18N.tokensUpToFewer : I18N.tokensFewer;
+    if (percent <= -10) verdict = I18N.tokensMore;
+    return [
+      t.ai,
+      verdict.replace('{percent}', Math.abs(percent)),
+      (t.up_to ? I18N.tokensUpTo.replace('{tokens}', original) : original) + ' → ' + roundTokens(t.md)
+    ];
+  }
+
   /* ── dropzone ── */
   function dzEnter(e) { e.preventDefault(); e.stopPropagation(); dropzone.classList.add('dragover'); }
   function dzLeave(e) { e.preventDefault(); e.stopPropagation(); dropzone.classList.remove('dragover'); }
@@ -175,6 +262,7 @@
     estimateSecs = calcEstimate(f);
     timeEstimateText.textContent = formatSecs(estimateSecs);
     timeEstimate.classList.add('visible');
+    previewTokens(f);
     convertBtn.disabled = false;
   }
 
@@ -241,7 +329,7 @@
         if (xhr.status >= 200 && xhr.status < 300 && resp.success) {
           mdContent = resp.content;
           mdFilename = resp.filename || 'documento.md';
-          showSuccess(resp.partial);
+          showSuccess(resp.partial, resp.tokens);
         } else {
           showError(resp.error);
         }
@@ -257,13 +345,18 @@
   }
 
   /* ── resultado ── */
-  function showSuccess(partial) {
+  function showSuccess(partial, tokens) {
     clearInterval(countdownTimer);
     progressSection.classList.remove('visible');
     resultSection.classList.add('visible');
     successState.hidden = false;
     successMessage.hidden = !!partial;
     partialMessage.hidden = !partial;
+    tokensResult.hidden = true;
+    if (tokens) {
+      tokensPdfNote.hidden = !isPdf(selectedFile);
+      fillTokens(tokensResult, tokens.map(tokensRow));
+    }
     errorState.hidden = true;
   }
 
@@ -284,6 +377,7 @@
     fileInput.value = '';
     fileInfo.hidden = true;
     timeEstimate.classList.remove('visible');
+    tokensPreview.hidden = true;
     convertBtn.disabled = true;
     clearInterval(countdownTimer);
     progressFill.className = 'progress-fill';

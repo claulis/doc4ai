@@ -127,6 +127,7 @@ hiddenimports = [
     'converter.views',
     'converter.urls',
     'converter.binary_locator',
+    'converter.token_estimate',
     'whitenoise',
     'whitenoise.middleware',
     'whitenoise.runserver_nostatic',

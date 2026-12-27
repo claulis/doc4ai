@@ -19,7 +19,7 @@ from markdown.extensions.tables import TableExtension
 from markdown.extensions.toc import TocExtension, slugify_unicode
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from converter import binary_locator
+from converter import binary_locator, token_estimate
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.http import JsonResponse
@@ -392,6 +392,13 @@ def index(request):
             'large scanned images). Try uploading fewer pages at a time, or a '
             'lower-resolution scan.'
         ),
+        'tokensPdfTitle': _('Tokens you can save by converting (pages: {pages})'),
+        'tokensUpTo': _('up to {tokens}'),
+        'tokensMaybeMore': _('usually nothing; the .md may even use more'),
+        'tokensFewer': _('{percent}% fewer'),
+        'tokensUpToFewer': _('up to {percent}% fewer'),
+        'tokensMore': _('{percent}% more'),
+        'tokensSame': _('about the same'),
         'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
     notice_language = 'pt-BR' if get_language() == 'pt-br' else 'en'
@@ -402,6 +409,7 @@ def index(request):
         ),
         'language_options': LANGUAGE_SWITCHER_OPTIONS,
         'js_strings': js_strings,
+        'pdf_rules': {'maxPages': token_estimate.PDF_MAX_PAGES, 'models': token_estimate.PDF_MODELS},
         'desktop_download_url': DESKTOP_DOWNLOAD_URL,
         'desktop_release_url': DESKTOP_RELEASE_URL,
         'is_desktop_app': settings.DESKTOP_MODE,
@@ -435,7 +443,8 @@ def convert(request):
     temp_path = default_storage.save(f'uploads/{temp_name}', file)
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
-    incomplete = False
+    incomplete = scanned = False
+    tokens = None
     try:
         if ext in _ZIP_LIKE and not _zip_safe(full_path):
             return JsonResponse({'success': False, 'error': 'corrupted'}, status=400)
@@ -457,9 +466,13 @@ def convert(request):
                     full_path, stream_info=StreamInfo(local_path=file.name),
                 )
                 content = result.text_content
-            if ext == '.pdf' and not content.strip():
-                with _slot(_OCR_SLOT):
-                    content, incomplete = _pdf_ocr(full_path)
+            if ext == '.pdf':
+                scanned = not content.strip()
+                if scanned:
+                    with _slot(_OCR_SLOT):
+                        content, incomplete = _pdf_ocr(full_path)
+        if not incomplete:  # missing pages would count as savings
+            tokens = token_estimate.estimate(full_path, ext, content, scanned)
     except _Busy:
         return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:
@@ -480,4 +493,5 @@ def convert(request):
         'content': content,
         'filename': out_name,
         'partial': incomplete,
+        'tokens': tokens,
     })

@@ -125,3 +125,36 @@ msgstr "Datenschutzhinweis"
 
 msgid "Close"
 msgstr "Schließen"
+
+msgid "Tokens you can save by converting (pages: {pages})"
+msgstr "Mögliche Token-Ersparnis durch Umwandeln (Seiten: {pages})"
+
+msgid "up to {tokens}"
+msgstr "bis zu {tokens}"
+
+msgid "usually nothing; the .md may even use more"
+msgstr "meist nichts; die .md-Datei kann sogar mehr verbrauchen"
+
+msgid "{percent}% fewer"
+msgstr "{percent} % weniger"
+
+msgid "up to {percent}% fewer"
+msgstr "bis zu {percent} % weniger"
+
+msgid "{percent}% more"
+msgstr "{percent} % mehr"
+
+msgid "about the same"
+msgstr "etwa gleich"
+
+msgid "Estimated tokens: original file → .md"
+msgstr "Geschätzte Tokens: Originaldatei → .md"
+
+msgid "ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "ChatGPT liest meist nur den Text einer PDF-Datei, dann spart das Umwandeln nichts."
+
+msgid "Based on the rules of each AI's API; chat apps may count differently. Charts and images are not in the .md."
+msgstr "Basiert auf den API-Regeln der jeweiligen KI; Chat-Apps zählen möglicherweise anders. Diagramme und Bilder sind nicht in der .md-Datei enthalten."
+
+msgid "Estimated tokens. ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "Geschätzte Tokens. ChatGPT liest meist nur den Text einer PDF-Datei, dann spart das Umwandeln nichts."
