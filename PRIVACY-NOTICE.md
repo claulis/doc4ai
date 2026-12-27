@@ -1,6 +1,6 @@
 # Privacy Notice — doc4ai
 
-*Last updated: 27 December 2026*
+*Last updated: 27 December 2026* · [Português](./PRIVACY-NOTICE.pt-BR.md)
 
 This notice explains how **doc4ai** handles data when you use the service,
 in accordance with the Brazilian General Data Protection Law (Law No.
@@ -98,14 +98,3 @@ This notice may be updated. **Important:** before doc4ai begins sending files
 to any other external service (for example, Azure Document Intelligence or an
 LLM provider), this notice must be revised to name that service and the rules
 on international data transfers that apply (LGPD arts. 33–36; GDPR Chapter V).
-
----
-
-## Short block for the footer / UI
-
-```markdown
-**Privacy:** doc4ai converts your file and deletes it right after
-conversion. We do not keep it or send it to AI, OCR, or transcription
-services. The website is hosted by Render, outside Brazil.
-[Full Privacy Notice](./PRIVACY-NOTICE.md).
-```

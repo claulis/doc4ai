@@ -7,6 +7,7 @@ import threading
 import zipfile
 from unittest import mock, skipUnless
 
+from django.conf import settings
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -247,3 +248,20 @@ class StaticFilesTests(SimpleTestCase):
             self.assertTrue(os.path.exists(
                 os.path.join(root, 'converter', 'js', os.path.basename(url) + '.gz')
             ))
+
+
+@override_settings(STORAGES={  # no need to run collectstatic before the tests
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class PrivacyNoticeLinkTests(SimpleTestCase):
+    def test_page_links_to_the_notice_in_the_reader_language(self):
+        for language, name in (
+            ('en', 'PRIVACY-NOTICE.md'),
+            ('pt-br', 'PRIVACY-NOTICE.pt-BR.md'),
+            ('de', 'PRIVACY-NOTICE.md'),  # not translated: falls back to English
+        ):
+            with self.subTest(language):
+                page = self.client.get('/', headers={'accept-language': language})
+                self.assertContains(page, f'href="https://github.com/claulis/doc4ai/blob/main/{name}"')
+                self.assertTrue((settings.BASE_DIR / name).is_file())

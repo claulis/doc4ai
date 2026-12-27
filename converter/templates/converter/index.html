@@ -154,6 +154,11 @@
   </div>
 </main>
 
+<footer>
+  {# new tab: in the desktop app that means the browser, not the app window #}
+  <a href="https://github.com/claulis/doc4ai/blob/main/PRIVACY-NOTICE{% if CURRENT_LANGUAGE == 'pt-br' %}.pt-BR{% endif %}.md" target="_blank" rel="noopener noreferrer">{% trans "Privacy notice" %}</a>
+</footer>
+
 {{ js_strings|json_script:"js-i18n" }}
 
 <script src="{% static 'converter/js/app.js' %}"></script>

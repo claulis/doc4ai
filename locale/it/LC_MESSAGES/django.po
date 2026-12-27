@@ -119,3 +119,6 @@ msgstr "Ci sono troppe conversioni in corso. Attendi un minuto e riprova."
 
 msgid "Only the first pages of this PDF were converted. Split it into smaller files (up to 5 pages each) to convert the rest."
 msgstr "Sono state convertite solo le prime pagine di questo PDF. Dividilo in file più piccoli (massimo 5 pagine ciascuno) per convertire il resto."
+
+msgid "Privacy notice"
+msgstr "Informativa sulla privacy"

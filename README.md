@@ -222,7 +222,7 @@ doc4ai/
 ├── render.yaml              # Render deploy configuration
 ├── LICENSE
 ├── THIRD-PARTY-LICENSES.md
-├── PRIVACY-NOTICE.md
+├── PRIVACY-NOTICE.md        # Also in Portuguese: PRIVACY-NOTICE.pt-BR.md
 └── DISCLAIMER.md
 ```
 
@@ -255,5 +255,5 @@ This project is **source-available and noncommercial**. Please read before using
 |---------|----------|
 | [`LICENSE`](./LICENSE) | doc4ai Noncommercial License 1.0 — use, study, and redistribution permitted for noncommercial purposes |
 | [`THIRD-PARTY-LICENSES.md`](./THIRD-PARTY-LICENSES.md) | Licenses of third-party components (MarkItDown/MIT, Poppler/GPLv2, Tesseract/Apache 2.0, and others) |
-| [`PRIVACY-NOTICE.md`](./PRIVACY-NOTICE.md) | How doc4ai handles submitted data (LGPD/GDPR) — summary: nothing is stored |
+| [`PRIVACY-NOTICE.md`](./PRIVACY-NOTICE.md) ([português](./PRIVACY-NOTICE.pt-BR.md)) | How doc4ai handles submitted data (LGPD/GDPR) — summary: nothing is stored |
 | [`DISCLAIMER.md`](./DISCLAIMER.md) | Disclaimer of warranty on conversion/OCR quality and responsibility for submitted content |

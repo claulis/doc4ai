@@ -119,3 +119,6 @@ msgstr "अभी बहुत सारे रूपांतरण चल र�
 
 msgid "Only the first pages of this PDF were converted. Split it into smaller files (up to 5 pages each) to convert the rest."
 msgstr "इस PDF के केवल शुरुआती पृष्ठ बदले गए हैं। बाकी को बदलने के लिए इसे छोटी फ़ाइलों (प्रत्येक में अधिकतम 5 पृष्ठ) में बाँटें।"
+
+msgid "Privacy notice"
+msgstr "गोपनीयता सूचना"
