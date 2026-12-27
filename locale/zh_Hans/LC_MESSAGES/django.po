@@ -126,8 +126,35 @@ msgstr "隐私声明"
 msgid "Close"
 msgstr "关闭"
 
-msgid "About {percent}% fewer tokens in Claude"
-msgstr "在 Claude 中约减少 {percent}% 的 token"
+msgid "Tokens you can save by converting (pages: {pages})"
+msgstr "转换可节省的 token（页数：{pages}）"
 
-msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
-msgstr "估算：PDF 约使用 {pdf} 个 token，.md 约 {md} 个。.md 中不包含图表和图片。"
+msgid "up to {tokens}"
+msgstr "最多 {tokens}"
+
+msgid "usually nothing; the .md may even use more"
+msgstr "通常不节省；.md 甚至可能用得更多"
+
+msgid "{percent}% fewer"
+msgstr "减少 {percent}%"
+
+msgid "up to {percent}% fewer"
+msgstr "最多减少 {percent}%"
+
+msgid "{percent}% more"
+msgstr "增加 {percent}%"
+
+msgid "about the same"
+msgstr "基本相同"
+
+msgid "Estimated tokens: original file → .md"
+msgstr "估算 token：原文件 → .md"
+
+msgid "ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "ChatGPT 通常只读取 PDF 的文字，这时转换不会节省。"
+
+msgid "Based on the rules of each AI's API; chat apps may count differently. Charts and images are not in the .md."
+msgstr "依据各 AI 的 API 规则估算，聊天应用的计算方式可能不同。.md 中不包含图表和图片。"
+
+msgid "Estimated tokens. ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "估算 token。ChatGPT 通常只读取 PDF 的文字，这时转换不会节省。"

@@ -48,7 +48,7 @@ Convert any document to **Markdown** in one click. Markdown saves tokens by stri
 - **One-click Markdown conversion** for 20+ file formats (documents, spreadsheets, presentations, images, emails, HTML/text).
 - **Automatic OCR** for scanned PDFs with no text layer and for images (photos of documents, posters, flyers), via Tesseract + Poppler.
 - **Multilingual interface** — 8 languages (Portuguese, English, Italian, German, French, Spanish, Chinese, Hindi), with automatic browser-language detection.
-- **Token savings estimate** — after converting a PDF, shows about how many tokens the `.md` saves in Claude, which reads every PDF page as text plus an image.
+- **Token estimate by AI model** — before and after converting, shows about how many tokens the `.md` saves (or not) in Claude, GPT and Gemini. Rules and sources, in Portuguese: [docs/tokens-doc4ai.md](docs/tokens-doc4ai.md).
 - **Offline desktop version** for Windows — single executable, no installation and no network dependency, with the same interface and conversion logic as the website.
 - **Transient processing** — the uploaded file is converted and deleted immediately afterward; nothing is stored or shared with third parties.
 

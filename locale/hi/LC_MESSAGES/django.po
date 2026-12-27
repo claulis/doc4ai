@@ -126,8 +126,35 @@ msgstr "गोपनीयता सूचना"
 msgid "Close"
 msgstr "बंद करें"
 
-msgid "About {percent}% fewer tokens in Claude"
-msgstr "Claude में लगभग {percent}% कम टोकन"
+msgid "Tokens you can save by converting (pages: {pages})"
+msgstr "बदलने से बच सकने वाले टोकन (पृष्ठ: {pages})"
 
-msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
-msgstr "अनुमान: PDF लगभग {pdf} टोकन लेगी; .md लगभग {md}। चार्ट और चित्र .md में शामिल नहीं हैं।"
+msgid "up to {tokens}"
+msgstr "{tokens} तक"
+
+msgid "usually nothing; the .md may even use more"
+msgstr "आम तौर पर कुछ नहीं; .md ज़्यादा भी ले सकती है"
+
+msgid "{percent}% fewer"
+msgstr "{percent}% कम"
+
+msgid "up to {percent}% fewer"
+msgstr "{percent}% तक कम"
+
+msgid "{percent}% more"
+msgstr "{percent}% ज़्यादा"
+
+msgid "about the same"
+msgstr "लगभग बराबर"
+
+msgid "Estimated tokens: original file → .md"
+msgstr "अनुमानित टोकन: मूल फ़ाइल → .md"
+
+msgid "ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "ChatGPT आम तौर पर PDF का केवल टेक्स्ट पढ़ता है, और तब बदलने से कोई बचत नहीं होती।"
+
+msgid "Based on the rules of each AI's API; chat apps may count differently. Charts and images are not in the .md."
+msgstr "हर AI के API के नियमों पर आधारित; चैट ऐप अलग तरह से गिन सकते हैं। चार्ट और चित्र .md में शामिल नहीं हैं।"
+
+msgid "Estimated tokens. ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "अनुमानित टोकन। ChatGPT आम तौर पर PDF का केवल टेक्स्ट पढ़ता है, और तब बदलने से कोई बचत नहीं होती।"

@@ -1,4 +1,3 @@
-import math
 import os
 import re
 import shutil
@@ -20,7 +19,7 @@ from markdown.extensions.tables import TableExtension
 from markdown.extensions.toc import TocExtension, slugify_unicode
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from converter import binary_locator
+from converter import binary_locator, token_estimate
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.http import JsonResponse
@@ -364,33 +363,6 @@ def _pdf_ocr(full_path: str) -> tuple[str, bool]:
     return '\n\n'.join(texts), ran_out_of_time or over_limit
 
 
-# Claude reads each page of a PDF as text plus an image of up to 1,568 tokens
-# (platform.claude.com/docs/en/build-with-claude/pdf-support), and its chat app
-# drops the images past 100 pages.
-_PAGE_IMAGE_TOKENS = 1568
-_PAGE_IMAGES_MAX_PAGES = 100
-
-
-def _token_estimate(pdf_path: str, content: str, scanned: bool) -> dict | None:
-    """Tokens the PDF and its .md would use in Claude, or None when there is no
-    clear saving to show."""
-    try:
-        from pdfminer.pdfpage import PDFPage  # comes with markitdown[pdf]
-        with open(pdf_path, 'rb') as f:
-            pages = sum(1 for _page in islice(PDFPage.get_pages(f), _PAGE_IMAGES_MAX_PAGES + 1))
-    except Exception:
-        return None  # only an extra: never fail a conversion that worked
-    if pages > _PAGE_IMAGES_MAX_PAGES:
-        return None
-    # ponytail: rule of thumb, only a real tokenizer beats it. Anthropic's glossary
-    # gives 3.5 characters per token, and 30% more tokens on Claude 4.7 and later.
-    # Bytes instead of characters, so Chinese and Hindi aren't underestimated.
-    md = math.ceil(len(content.encode()) / 2.7)
-    pdf = pages * _PAGE_IMAGE_TOKENS + (0 if scanned else md)
-    # Under 10% is within the error of the estimate.
-    return {'pdf': pdf, 'md': md} if md <= 0.9 * pdf else None
-
-
 def _safe_stem(name: str) -> str:
     stem = Path(name).stem
     stem = re.sub(r'[^\w\-. ]', '_', stem)
@@ -420,11 +392,13 @@ def index(request):
             'large scanned images). Try uploading fewer pages at a time, or a '
             'lower-resolution scan.'
         ),
-        'tokensSaved': _('About {percent}% fewer tokens in Claude'),
-        'tokensDetail': _(
-            'Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. '
-            'Charts and images are not in the .md.'
-        ),
+        'tokensPdfTitle': _('Tokens you can save by converting (pages: {pages})'),
+        'tokensUpTo': _('up to {tokens}'),
+        'tokensMaybeMore': _('usually nothing; the .md may even use more'),
+        'tokensFewer': _('{percent}% fewer'),
+        'tokensUpToFewer': _('up to {percent}% fewer'),
+        'tokensMore': _('{percent}% more'),
+        'tokensSame': _('about the same'),
         'errorBusy': _('Too many conversions right now. Wait a minute and try again.'),
     }
     notice_language = 'pt-BR' if get_language() == 'pt-br' else 'en'
@@ -435,6 +409,7 @@ def index(request):
         ),
         'language_options': LANGUAGE_SWITCHER_OPTIONS,
         'js_strings': js_strings,
+        'pdf_rules': {'maxPages': token_estimate.PDF_MAX_PAGES, 'models': token_estimate.PDF_MODELS},
         'desktop_download_url': DESKTOP_DOWNLOAD_URL,
         'desktop_release_url': DESKTOP_RELEASE_URL,
         'is_desktop_app': settings.DESKTOP_MODE,
@@ -468,7 +443,7 @@ def convert(request):
     temp_path = default_storage.save(f'uploads/{temp_name}', file)
     full_path = str(Path(settings.MEDIA_ROOT) / temp_path)
 
-    incomplete = False
+    incomplete = scanned = False
     tokens = None
     try:
         if ext in _ZIP_LIKE and not _zip_safe(full_path):
@@ -496,8 +471,8 @@ def convert(request):
                 if scanned:
                     with _slot(_OCR_SLOT):
                         content, incomplete = _pdf_ocr(full_path)
-                if not incomplete:  # missing pages would count as savings
-                    tokens = _token_estimate(full_path, content, scanned)
+        if not incomplete:  # missing pages would count as savings
+            tokens = token_estimate.estimate(full_path, ext, content, scanned)
     except _Busy:
         return JsonResponse({'success': False, 'error': 'busy'}, status=503)
     except Exception:

@@ -126,8 +126,35 @@ msgstr "Avis de confidentialité"
 msgid "Close"
 msgstr "Fermer"
 
-msgid "About {percent}% fewer tokens in Claude"
-msgstr "Environ {percent} % de jetons en moins dans Claude"
+msgid "Tokens you can save by converting (pages: {pages})"
+msgstr "Jetons que la conversion peut économiser (pages : {pages})"
 
-msgid "Estimate: the PDF would use about {pdf} tokens; the .md, about {md}. Charts and images are not in the .md."
-msgstr "Estimation : le PDF utiliserait environ {pdf} jetons ; le .md, environ {md}. Les graphiques et les images ne figurent pas dans le .md."
+msgid "up to {tokens}"
+msgstr "jusqu'à {tokens}"
+
+msgid "usually nothing; the .md may even use more"
+msgstr "en général rien ; le .md peut même en utiliser plus"
+
+msgid "{percent}% fewer"
+msgstr "{percent} % de moins"
+
+msgid "up to {percent}% fewer"
+msgstr "jusqu'à {percent} % de moins"
+
+msgid "{percent}% more"
+msgstr "{percent} % de plus"
+
+msgid "about the same"
+msgstr "à peu près pareil"
+
+msgid "Estimated tokens: original file → .md"
+msgstr "Jetons estimés : fichier d'origine → .md"
+
+msgid "ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "ChatGPT ne lit en général que le texte d'un PDF ; dans ce cas, la conversion n'économise rien."
+
+msgid "Based on the rules of each AI's API; chat apps may count differently. Charts and images are not in the .md."
+msgstr "Basé sur les règles de l'API de chaque IA ; les applications de chat peuvent compter autrement. Les graphiques et les images ne figurent pas dans le .md."
+
+msgid "Estimated tokens. ChatGPT usually reads only the text of a PDF, and then converting saves nothing."
+msgstr "Jetons estimés. ChatGPT ne lit en général que le texte d'un PDF ; dans ce cas, la conversion n'économise rien."

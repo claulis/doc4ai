@@ -107,6 +107,13 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         {% trans "Estimate:" %} <span id="timeEstimateText"></span>
       </p>
+      <div class="tokens-box" id="tokensPreview" aria-live="polite" hidden>
+        <table>
+          <caption id="tokensPreviewTitle"></caption>
+          <tbody></tbody>
+        </table>
+        <p>{% trans "Estimated tokens. ChatGPT usually reads only the text of a PDF, and then converting saves nothing." %}</p>
+      </div>
       <button class="btn btn-primary" id="convertBtn" disabled>
         {% trans "Convert to Markdown" %}
       </button>
@@ -128,7 +135,14 @@
         <p class="result-title">{% trans "Conversion completed" %}</p>
         <p class="result-message" id="successMessage">{% trans "File converted successfully." %}</p>
         <p class="result-message" id="partialMessage" hidden>{% trans "Only the first pages of this PDF were converted. Split it into smaller files (up to 5 pages each) to convert the rest." %}</p>
-        <p class="result-message tokens-saved" id="tokensMessage" hidden><strong id="tokensSaved"></strong><span id="tokensDetail"></span></p>
+        <div class="tokens-box" id="tokensResult" hidden>
+          <table>
+            <caption>{% trans "Estimated tokens: original file → .md" %}</caption>
+            <tbody></tbody>
+          </table>
+          <p id="tokensPdfNote">{% trans "ChatGPT usually reads only the text of a PDF, and then converting saves nothing." %}</p>
+          <p>{% trans "Based on the rules of each AI's API; chat apps may count differently. Charts and images are not in the .md." %}</p>
+        </div>
         <button class="btn btn-primary" id="downloadBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           {% trans "Download .md file" %}
@@ -169,6 +183,7 @@
 </dialog>
 
 {{ js_strings|json_script:"js-i18n" }}
+{{ pdf_rules|json_script:"pdf-rules" }}
 
 <script src="{% static 'converter/js/app.js' %}"></script>
 

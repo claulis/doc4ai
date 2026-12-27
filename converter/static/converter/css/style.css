@@ -414,13 +414,23 @@ main {
   line-height: 1.5;
 }
 
-.tokens-saved {
+.tokens-box {
+  margin-top: 0.875rem;
   padding: 0.75rem 1rem;
   background: var(--dropzone-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
+  font-size: 0.8rem;
+  text-align: left;
+  color: var(--text);
 }
-.tokens-saved strong { display: block; font-size: 0.95rem; color: var(--text); }
+.tokens-box table { width: 100%; border-collapse: collapse; }
+.tokens-box caption { padding-bottom: 0.35rem; font-weight: 600; text-align: left; }
+.tokens-box th { font-weight: 400; text-align: left; }
+.tokens-box small { display: block; font-size: 0.72rem; }
+.tokens-box td { padding-left: 0.75rem; font-weight: 600; text-align: right; }
+.tokens-box th, .tokens-box td { padding-block: 0.35rem; border-top: 1px solid var(--border); }
+.tokens-box p { margin-top: 0.35rem; font-size: 0.72rem; }
 
 .success .result-title { color: var(--success); }
 .error .result-title { color: var(--error); }
